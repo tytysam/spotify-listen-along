@@ -126,4 +126,14 @@ select.input { padding-right: 2rem; }
 .people { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
 .person { display: flex; align-items: center; gap: 0.6rem; }
 .device-row { display: flex; gap: 0.5rem; align-items: center; }
-.mute { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.75rem; font-size: 0.9rem; }
+
+/* ---------- player panel (Phase 2) ---------- */
+.segmented { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px; border-radius: 999px; background: var(--line); margin-bottom: 0.85rem; }
+.seg { border: none; background: transparent; padding: 0.4rem 0.3rem; border-radius: 999px; font-size: 0.85rem; cursor: pointer; color: var(--dark); white-space: nowrap; }
+.seg.is-on { background: var(--card); box-shadow: 0 1px 3px rgba(32, 32, 32, 0.15); font-weight: 600; }
+.seg:focus-visible { outline: 3px solid var(--highlight); }
+.player-body { display: grid; gap: 0.6rem; }
+.player-row { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.sync { font-variant-numeric: tabular-nums; }
+.sync-ok { color: #157a3c; }
+.sync-fix { color: #a36500; }

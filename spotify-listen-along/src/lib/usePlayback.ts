@@ -1,64 +1,36 @@
-// Drives the listener's chosen Spotify Connect device to match the room's now-playing.
-// Phase 2 adds the Web Playback SDK and drift correction; this is the Connect path.
+// React glue for PlaybackController: one controller per room visit, fed the room's nowPlaying and the chosen target.
 
 import { useEffect, useRef, useState } from "react";
 import type { NowPlaying } from "../../shared/types";
-import { describePlaybackError, pauseDevice, playOnDevice } from "./spotify";
+import { PlaybackController, type PlaybackStatus, type PlaybackTarget } from "./playback-controller";
 
-export function usePlayback(nowPlaying: NowPlaying | null, clock: () => number, deviceId: string | null, muted: boolean) {
-  const [error, setError] = useState<string | null>(null);
-  /** What we last told the device to do, so we only pause things we started. */
-  const driving = useRef<{ deviceId: string; playId: string } | null>(null);
-
-  const playId = nowPlaying?.playId ?? null;
-  const startedAt = nowPlaying?.startedAt ?? null;
-  const pausedAt = nowPlaying?.pausedAt ?? null;
+export function usePlayback(nowPlaying: NowPlaying | null, clock: () => number, target: PlaybackTarget | null, autoEngage: boolean) {
+  const [status, setStatus] = useState<PlaybackStatus>({ kind: "off" });
+  const controllerRef = useRef<PlaybackController | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
-
-    const stopIfDriving = async () => {
-      const d = driving.current;
-      driving.current = null;
-      if (d) await pauseDevice(d.deviceId);
-    };
-
-    (async () => {
-      try {
-        // Switched devices: stop the old one first.
-        if (driving.current && driving.current.deviceId !== deviceId) await stopIfDriving();
-
-        if (!deviceId || muted || !nowPlaying || pausedAt !== null) {
-          await stopIfDriving();
-          return;
-        }
-        const position = clock() - nowPlaying.startedAt;
-        if (position >= nowPlaying.track.durationMs) return; // the room is about to advance
-        await playOnDevice(deviceId, nowPlaying.track.uri, position);
-        if (!cancelled) {
-          driving.current = { deviceId, playId: nowPlaying.playId };
-          setError(null);
-        }
-      } catch (e) {
-        if (!cancelled) setError(describePlaybackError(e));
-      }
-    })();
-
+    const c = new PlaybackController(clock, setStatus);
+    controllerRef.current = c;
     return () => {
-      cancelled = true;
+      c.dispose();
+      controllerRef.current = null;
     };
-    // Re-sync whenever the track, its clock, the device or mute changes.
+  }, [clock]);
+
+  useEffect(() => {
+    controllerRef.current?.setTarget(target, autoEngage);
+    // autoEngage only matters at the moment the target changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playId, startedAt, pausedAt, deviceId, muted]);
+  }, [target, clock]);
 
-  // Leaving the room stops what we started.
-  useEffect(
-    () => () => {
-      const d = driving.current;
-      if (d) void pauseDevice(d.deviceId).catch(() => {});
-    },
-    [],
-  );
+  useEffect(() => {
+    controllerRef.current?.setNowPlaying(nowPlaying);
+  }, [nowPlaying, clock]);
 
-  return { error };
+  return {
+    status,
+    /** Call directly from a click handler (browsers only unlock audio inside user gestures). */
+    start: () => controllerRef.current?.start(),
+    stop: () => controllerRef.current?.stop(),
+  };
 }
