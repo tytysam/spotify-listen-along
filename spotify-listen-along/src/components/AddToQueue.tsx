@@ -1,9 +1,24 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { ClientMsg } from "../../shared/protocol";
 import type { Track } from "../../shared/types";
+import { useSession } from "../App";
 import { getTrack, parseTrackRef, searchTracks } from "../lib/spotify";
+import { useRoom } from "../store";
 
 export function AddToQueue({ send }: { send: (msg: ClientMsg) => boolean }) {
+  const { user } = useSession();
+  const locked = useRoom((s) => !!s.settings?.queueLocked && s.settings.ownerId !== user?.id);
+  if (locked) {
+    return (
+      <section className="add-to-queue">
+        <p className="locked-note">🔒 Queue locked by the owner. You can still vote on what's up next.</p>
+      </section>
+    );
+  }
+  return <Search send={send} />;
+}
+
+function Search({ send }: { send: (msg: ClientMsg) => boolean }) {
   const [text, setText] = useState("");
   const [results, setResults] = useState<Track[]>([]);
   const [focus, setFocus] = useState(-1);

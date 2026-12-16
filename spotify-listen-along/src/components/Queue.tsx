@@ -7,10 +7,26 @@ export function Queue({ send }: { send: (msg: ClientMsg) => boolean }) {
   const { user } = useSession();
   const queue = useRoom((s) => s.queue);
   const ownerId = useRoom((s) => s.settings?.ownerId);
+  const locked = useRoom((s) => !!s.settings?.queueLocked);
+  const isOwner = !!user && ownerId === user.id;
 
   return (
     <section className="card">
-      <h2 className="card-title">Up next</h2>
+      <div className="card-head">
+        <h2 className="card-title">Up next</h2>
+        {isOwner ? (
+          <button
+            className={`btn btn-sm btn-toggle ${locked ? "is-on" : ""}`}
+            aria-pressed={locked}
+            title={locked ? "Let everyone add tracks again" : "Only you can add tracks while locked"}
+            onClick={() => send({ type: "owner.lock", locked: !locked })}
+          >
+            {locked ? "🔒 Locked" : "🔓 Lock queue"}
+          </button>
+        ) : (
+          locked && <span className="muted small">🔒 Locked</span>
+        )}
+      </div>
       {queue.length === 0 ? (
         <p className="muted">The queue is empty. Search for a song above.</p>
       ) : (

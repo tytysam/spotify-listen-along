@@ -56,8 +56,8 @@ Then add `https://<worker>.workers.dev/auth/callback` to the Spotify app's redir
 | Path | What |
 |---|---|
 | `shared/` | Types and the WebSocket protocol, used by both worker and client (including `parseTrack` / `parseClientMsg` validation) |
-| `worker/room-logic.ts` | Pure room state transitions: add, vote, remove, advance, pause, resume |
-| `worker/room-do.ts` | `RoomDO`: persistence, broadcasts, presence, alarm |
+| `worker/room-logic.ts` | Pure room state transitions: add, vote, remove, advance, pause, resume, vote-to-skip, owner skip, queue lock |
+| `worker/room-do.ts` | `RoomDO`: persistence, broadcasts, presence, alarm, chat, reactions, rate limits |
 | `worker/auth.ts` | Spotify OAuth, encrypted refresh tokens, sessions, `/auth/token` |
 | `worker/rooms.ts` | `/api/me`, `/api/rooms`, the WebSocket hand-off (the Worker sets the user identity header) |
 | `src/lib/room-socket.ts` | WebSocket with reconnect + ping/pong clock offset |

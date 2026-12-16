@@ -5,7 +5,7 @@ import type { ClientMsg, ServerMsg } from "../shared/protocol";
 import type { Track, UserSummary } from "../shared/types";
 import { sha256Hex } from "../worker/crypto";
 import { TRACK_GAP_MS } from "../worker/room-logic";
-import { USER_HEADER } from "../worker/room-do";
+import { CHAT_KEEP, CHAT_ON_JOIN, USER_HEADER } from "../worker/room-do";
 
 const alice: UserSummary = { id: "alice", name: "Alice", image: null };
 const bob: UserSummary = { id: "bob", name: "Bob", image: null };
@@ -293,5 +293,139 @@ describe("Worker routes", () => {
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toMatch(/^https:\/\/accounts\.spotify\.com\/authorize\?/);
     expect(res.headers.get("set-cookie")).toContain(encodeURIComponent('"returnTo":"/"'));
+  });
+});
+
+describe("RoomDO: social + controls (Phase 3)", () => {
+  const carol: UserSummary = { id: "carol", name: "Carol", image: null };
+
+  async function playing(ownerId = alice.id) {
+    const room = await newRoom(ownerId);
+    const a = await TestSocket.open(room.stub, alice);
+    await a.next("snapshot");
+    a.send({ type: "queue.add", track: track(1) });
+    a.send({ type: "queue.add", track: track(2) });
+    const np = (await a.next("nowPlaying")).nowPlaying!;
+    await waitFor(() => room.stub.getState(), (s) => s?.queue.length === 1);
+    return { ...room, a, np };
+  }
+
+  it("broadcasts chat, includes recent chat in the snapshot, and rate-limits", async () => {
+    const { stub } = await newRoom();
+    const a = await TestSocket.open(stub, alice);
+    const b = await TestSocket.open(stub, bob);
+    await a.next("snapshot");
+    await b.next("snapshot");
+    a.send({ type: "chat.send", text: "  hello room  " });
+    const got = (await b.next("chat")).message;
+    expect(got).toMatchObject({ text: "hello room", user: alice });
+    a.send({ type: "chat.send", text: "too fast" });
+    expect((await a.next("error")).code).toBe("rate_limited");
+
+    const c = await TestSocket.open(stub, carol);
+    expect((await c.next("snapshot")).chat.map((m) => m.text)).toEqual(["hello room"]);
+    a.close();
+    b.close();
+    c.close();
+  });
+
+  it(`keeps only the last ${CHAT_KEEP} messages and sends the last ${CHAT_ON_JOIN} on join`, async () => {
+    const { stub } = await newRoom();
+    await runInDurableObject(stub, (_i, state) => {
+      for (let n = 0; n < CHAT_KEEP + 10; n++) {
+        state.storage.sql.exec("INSERT INTO chat (id, user_json, text, at) VALUES (?, ?, ?, ?)", `m${n}`, JSON.stringify(alice), `msg ${n}`, n);
+      }
+    });
+    const a = await TestSocket.open(stub, alice);
+    await a.next("snapshot");
+    a.send({ type: "chat.send", text: "newest" });
+    await a.next("chat");
+    const count = await runInDurableObject(stub, (_i, state) => state.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM chat").one().n);
+    expect(count).toBe(CHAT_KEEP);
+    a.close();
+    const b = await TestSocket.open(stub, bob);
+    const chat = (await b.next("snapshot")).chat;
+    expect(chat).toHaveLength(CHAT_ON_JOIN);
+    expect(chat.at(-1)?.text).toBe("newest");
+    b.close();
+  });
+
+  it("stamps reactions with the room's position, includes them in the snapshot, and rejects them when idle", async () => {
+    const idle = await newRoom();
+    const i = await TestSocket.open(idle.stub, alice);
+    await i.next("snapshot");
+    i.send({ type: "react", emoji: "🔥" });
+    expect((await i.next("error")).code).toBe("nothing_playing");
+    i.close();
+
+    const { stub, a, np } = await playing();
+    a.send({ type: "react", emoji: "🔥" });
+    const r = (await a.next("reaction")).reaction;
+    expect(r).toMatchObject({ playId: np.playId, emoji: "🔥", user: alice });
+    expect(r.offsetMs).toBeGreaterThanOrEqual(0);
+    expect(r.offsetMs).toBeLessThan(5_000);
+    a.send({ type: "react", emoji: "😂" }); // within 1s: dropped silently
+    const b = await TestSocket.open(stub, bob);
+    expect((await b.next("snapshot")).reactions.map((x) => x.emoji)).toEqual(["🔥"]);
+    a.close();
+    b.close();
+  });
+
+  it("skips when a majority of people present vote, and reports progress", async () => {
+    const { stub, a, np } = await playing();
+    const b = await TestSocket.open(stub, bob);
+    const c = await TestSocket.open(stub, carol);
+    await b.next("snapshot");
+    expect((await c.next("snapshot")).skip).toEqual({ votes: [], needed: 2 });
+
+    b.send({ type: "skip.vote" });
+    expect((await c.next("skip", (m) => m.skip.votes.length === 1)).skip).toEqual({ votes: ["bob"], needed: 2 });
+    c.send({ type: "skip.vote" });
+    const next = (await a.next("nowPlaying", (m) => m.nowPlaying?.playId !== np.playId)).nowPlaying!;
+    expect(next.track.id).toBe(track(2).id);
+    expect((await a.next("skip", (m) => m.skip.votes.length === 0)).skip.votes).toEqual([]);
+    const plays = await runInDurableObject(stub, (_i, state) => state.storage.sql.exec("SELECT ended_reason FROM plays").toArray());
+    expect(plays).toEqual([{ ended_reason: "skipped" }]);
+    a.close();
+    b.close();
+    c.close();
+  });
+
+  it("skips when someone leaving makes the existing votes a majority", async () => {
+    const { stub, a, np } = await playing();
+    const b = await TestSocket.open(stub, bob);
+    const c = await TestSocket.open(stub, carol);
+    const d = await TestSocket.open(stub, { id: "dave", name: "Dave", image: null });
+    await d.next("snapshot");
+    // 4 present, needs 3; 2 votes.
+    a.send({ type: "skip.vote" });
+    b.send({ type: "skip.vote" });
+    await waitFor(() => stub.getState(), (s) => s?.skipVotes.length === 2);
+    expect((await stub.getState())?.nowPlaying?.playId).toBe(np.playId);
+    // Dave leaves: 3 present, needs 2.
+    d.close();
+    await a.next("nowPlaying", (m) => m.nowPlaying?.playId !== np.playId);
+    a.close();
+    b.close();
+    c.close();
+  });
+
+  it("lets only the owner skip directly and lock the queue", async () => {
+    const { stub, a, np } = await playing(alice.id);
+    const b = await TestSocket.open(stub, bob);
+    await b.next("snapshot");
+    b.send({ type: "owner.skip" });
+    expect((await b.next("error")).code).toBe("forbidden");
+    a.send({ type: "owner.skip" });
+    await b.next("nowPlaying", (m) => m.nowPlaying?.playId !== np.playId);
+
+    a.send({ type: "owner.lock", locked: true });
+    expect((await b.next("settings")).settings.queueLocked).toBe(true);
+    b.send({ type: "queue.add", track: track(5) });
+    expect((await b.next("error")).code).toBe("queue_locked");
+    a.send({ type: "queue.add", track: track(6) });
+    await waitFor(() => stub.getState(), (s) => s?.queue.some((q) => q.track.id === track(6).id) === true);
+    a.close();
+    b.close();
   });
 });

@@ -38,6 +38,34 @@ export interface RoomSettings {
   slug: string;
   name: string;
   ownerId: string;
+  /** While true, only the owner can add tracks. */
+  queueLocked: boolean;
+}
+
+export interface ChatMessage {
+  id: string;
+  user: UserSummary;
+  text: string;
+  at: number;
+}
+
+export const REACTION_EMOJI = ["🔥", "❤️", "😂", "🙌", "😮", "💀"] as const;
+export type ReactionEmoji = (typeof REACTION_EMOJI)[number];
+
+export interface Reaction {
+  id: string;
+  playId: string;
+  user: UserSummary;
+  emoji: ReactionEmoji;
+  /** Position in the track when it was sent, stamped by the room. */
+  offsetMs: number;
+  at: number;
+}
+
+export interface SkipState {
+  /** User ids of present listeners who voted to skip the current track. */
+  votes: string[];
+  needed: number;
 }
 
 export interface RoomSummary {
