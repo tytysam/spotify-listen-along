@@ -1,13 +1,19 @@
 // WebSocket protocol between the client and a RoomDO. JSON messages with a `type` field.
-// Later phases add chat, reactions, skip votes and owner controls (see DESIGN.md).
+// Phase 3 added chat, reactions, skip votes and owner controls; Phase 4 adds history and Auto-DJ (see DESIGN.md).
 
-import type { NowPlaying, QueueItem, RoomSettings, Track, UserSummary } from "./types";
+import { REACTION_EMOJI, type ChatMessage, type NowPlaying, type QueueItem, type Reaction, type ReactionEmoji, type RoomSettings, type SkipState, type Track, type UserSummary } from "./types";
 
 export type ClientMsg =
   | { type: "queue.add"; track: Track }
   | { type: "queue.vote"; id: string }
   | { type: "queue.unvote"; id: string }
   | { type: "queue.remove"; id: string }
+  | { type: "chat.send"; text: string }
+  | { type: "react"; emoji: ReactionEmoji }
+  | { type: "skip.vote" }
+  | { type: "skip.unvote" }
+  | { type: "owner.skip" }
+  | { type: "owner.lock"; locked: boolean }
   | { type: "ping"; t0: number };
 
 export type ServerMsg =
@@ -17,9 +23,17 @@ export type ServerMsg =
       queue: QueueItem[];
       nowPlaying: NowPlaying | null;
       presence: UserSummary[];
+      chat: ChatMessage[];
+      /** Reactions on the current play. */
+      reactions: Reaction[];
+      skip: SkipState;
       serverNow: number;
     }
   | { type: "queue"; items: QueueItem[] }
+  | { type: "chat"; message: ChatMessage }
+  | { type: "reaction"; reaction: Reaction }
+  | { type: "skip"; skip: SkipState }
+  | { type: "settings"; settings: RoomSettings }
   | { type: "nowPlaying"; nowPlaying: NowPlaying | null; serverNow: number }
   | { type: "presence"; users: UserSummary[] }
   | { type: "pong"; t0: number; serverNow: number }
@@ -31,7 +45,12 @@ export type ErrorCode =
   | "not_found"
   | "forbidden"
   | "already_voted"
-  | "queue_full";
+  | "queue_full"
+  | "queue_locked"
+  | "nothing_playing"
+  | "rate_limited";
+
+export const CHAT_MAX_LENGTH = 500;
 
 const TRACK_URI = /^spotify:track:[A-Za-z0-9]{22}$/;
 const MAX_STR = 300;
@@ -83,6 +102,18 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
     case "queue.unvote":
     case "queue.remove":
       return isStr(msg.id, 100) ? { type: msg.type, id: msg.id } : null;
+    case "chat.send": {
+      const text = typeof msg.text === "string" ? msg.text.trim() : "";
+      return text.length > 0 && text.length <= CHAT_MAX_LENGTH ? { type: "chat.send", text } : null;
+    }
+    case "react":
+      return (REACTION_EMOJI as readonly unknown[]).includes(msg.emoji) ? { type: "react", emoji: msg.emoji as ReactionEmoji } : null;
+    case "skip.vote":
+    case "skip.unvote":
+    case "owner.skip":
+      return { type: msg.type };
+    case "owner.lock":
+      return typeof msg.locked === "boolean" ? { type: "owner.lock", locked: msg.locked } : null;
     case "ping":
       return typeof msg.t0 === "number" && Number.isFinite(msg.t0) ? { type: "ping", t0: msg.t0 } : null;
     default:

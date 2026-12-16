@@ -1,6 +1,6 @@
 # Phase 2: in-browser player + drift correction
 
-**Status:** built on branch `phase-2-web-player`. Unit tests, typecheck and build pass; the live check with Spotify (verification steps 2–5) is still to do.
+**Status:** done. Merged to `main` and deployed to https://spotify-listen-along.tylercsamuelson.workers.dev (2026-12-16).
 
 **Goal:** on a desktop browser, a listener clicks **Start listening** and hears the room in that tab, with no Spotify device to pick. They stay within about 1 second of the room clock. Spotify Connect stays available for phones, the desktop app and speakers, and it gets looser drift correction too.
 

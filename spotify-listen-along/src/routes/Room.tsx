@@ -4,6 +4,7 @@ import type { ClientMsg } from "../../shared/protocol";
 import type { RoomSummary } from "../../shared/types";
 import { useSession } from "../App";
 import { AddToQueue } from "../components/AddToQueue";
+import { Chat } from "../components/Chat";
 import { NowPlaying } from "../components/NowPlaying";
 import { People } from "../components/People";
 import { PlayerPanel } from "../components/PlayerPanel";
@@ -76,7 +77,7 @@ function LiveRoom({ room }: { room: RoomSummary }) {
       </div>
       {error && <p className="banner banner-error">{error.message}</p>}
 
-      <NowPlaying />
+      <NowPlaying send={send} />
 
       <div className="room-grid">
         <div className="room-main">
@@ -86,6 +87,7 @@ function LiveRoom({ room }: { room: RoomSummary }) {
         <aside className="room-side">
           <PlayerPanel />
           <People />
+          <Chat send={send} />
         </aside>
       </div>
     </div>

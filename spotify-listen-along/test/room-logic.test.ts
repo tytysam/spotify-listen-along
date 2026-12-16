@@ -6,6 +6,14 @@ import {
   advance,
   initialState,
   MAX_QUEUE,
+  ownerSkip,
+  reconcileSkip,
+  setLock,
+  skipNeeded,
+  skipState,
+  unvoteSkip,
+  upgradeState,
+  voteSkip,
   pause,
   positionMs,
   removeTrack,
@@ -188,5 +196,93 @@ describe("protocol validation", () => {
     expect(parseClientMsg("not json")).toBeNull();
     expect(parseClientMsg(JSON.stringify({ type: "owner.nuke" }))).toBeNull();
     expect(parseClientMsg(JSON.stringify({ type: "queue.vote" }))).toBeNull();
+  });
+});
+
+describe("vote-to-skip", () => {
+  it("needs more than half of the people present", () => {
+    expect([1, 2, 3, 4, 5, 6].map(skipNeeded)).toEqual([1, 2, 2, 3, 3, 4]);
+  });
+
+  it("skips when the threshold is reached, recording the play as skipped", () => {
+    const present = ["owner", "alice", "bob"];
+    let t = voteSkip(busyRoom(), "alice", present, 5_000, "pA");
+    expect(t.nowPlayingChanged).toBe(false);
+    expect(t.skipChanged).toBe(true);
+    expect(skipState(t.state, present)).toEqual({ votes: ["alice"], needed: 2 });
+    t = voteSkip(t.state, "bob", present, 6_000, "pB");
+    expect(t.ended).toMatchObject({ playId: "p1", endedReason: "skipped", endedAt: 6_000 });
+    expect(t.state.nowPlaying).toMatchObject({ playId: "pB", startedAt: 6_000 });
+    expect(t.state.skipVotes).toEqual([]);
+  });
+
+  it("a lone listener skips with one vote", () => {
+    expect(voteSkip(busyRoom(), "alice", ["alice"], 1, "pX").ended?.endedReason).toBe("skipped");
+  });
+
+  it("ignores duplicate votes and supports withdrawing", () => {
+    const present = ["owner", "alice", "bob"];
+    const s = voteSkip(busyRoom(), "alice", present, 1, "x").state;
+    expect(voteSkip(s, "alice", present, 2, "y").skipChanged).toBeFalsy();
+    const t = unvoteSkip(s, "alice");
+    expect(t.state.skipVotes).toEqual([]);
+    expect(unvoteSkip(t.state, "alice").skipChanged).toBeFalsy();
+  });
+
+  it("only counts people present, and someone leaving can push it over the line", () => {
+    // 4 present: needs 3. Two votes are not enough…
+    let s = voteSkip(busyRoom(), "alice", ["owner", "alice", "bob", "carol"], 1, "x").state;
+    s = voteSkip(s, "bob", ["owner", "alice", "bob", "carol"], 2, "y").state;
+    expect(s.nowPlaying?.playId).toBe("p1");
+    // …until carol leaves: 3 present, needs 2.
+    const t = reconcileSkip(s, ["owner", "alice", "bob"], 3, "pZ");
+    expect(t.ended?.endedReason).toBe("skipped");
+    // A voter who left doesn't count.
+    expect(skipState(s, ["owner", "bob", "carol"]).votes).toEqual(["bob"]);
+  });
+
+  it("resets on every new track and is rejected when idle or paused", () => {
+    const s = voteSkip(busyRoom(), "alice", ["owner", "alice", "bob"], 1, "x").state;
+    const next = advance(s, trackEndsAt(s.nowPlaying)!, "p2");
+    expect(next.state.skipVotes).toEqual([]);
+    expect(voteSkip(fresh(), "alice", ["alice"], 1, "x").error?.code).toBe("nothing_playing");
+    expect(voteSkip(pause(busyRoom(), 5).state, "alice", ["alice"], 6, "x").error?.code).toBe("nothing_playing");
+  });
+
+  it("pausing drops skip votes", () => {
+    const s = voteSkip(busyRoom(), "alice", ["owner", "alice", "bob"], 1, "x").state;
+    const t = pause(s, 10);
+    expect(t.state.skipVotes).toEqual([]);
+    expect(t.skipChanged).toBe(true);
+  });
+});
+
+describe("owner controls", () => {
+  it("owner skip ends the track immediately; others can't", () => {
+    expect(ownerSkip(busyRoom(), "alice", 1, "x").error?.code).toBe("forbidden");
+    const t = ownerSkip(busyRoom(), owner.id, 1, "pS");
+    expect(t.ended?.endedReason).toBe("skipped");
+    expect(t.state.nowPlaying?.playId).toBe("pS");
+    expect(ownerSkip(fresh(), owner.id, 1, "x").error?.code).toBe("nothing_playing");
+  });
+
+  it("lock lets only the owner add; voting and removing your own still work", () => {
+    expect(setLock(busyRoom(), "alice", true).error?.code).toBe("forbidden");
+    const locked = setLock(busyRoom(), owner.id, true);
+    expect(locked.settingsChanged).toBe(true);
+    const s = locked.state;
+    expect(addTrack(s, track(9), alice, 99, "i9", "p9").error?.code).toBe("queue_locked");
+    expect(addTrack(s, track(9), owner, 99, "i9", "p9").error).toBeUndefined();
+    expect(vote(s, "i3", alice.id).error).toBeUndefined();
+    expect(removeTrack(s, "i2", alice.id).error).toBeUndefined();
+    expect(setLock(s, owner.id, true).settingsChanged).toBeFalsy();
+    expect(setLock(s, owner.id, false).state.settings.queueLocked).toBe(false);
+  });
+});
+
+describe("upgradeState", () => {
+  it("fills in fields that Phase 1 rooms didn't save", () => {
+    const old = { settings: { slug: "r", name: "R", ownerId: "o" }, queue: [], nowPlaying: null };
+    expect(upgradeState(old)).toEqual({ settings: { slug: "r", name: "R", ownerId: "o", queueLocked: false }, queue: [], nowPlaying: null, skipVotes: [] });
   });
 });

@@ -1,21 +1,29 @@
-// One Durable Object per room. Owns the live room: queue, votes, now playing, presence.
-// - State: one JSON row in SQLite (small, and every write is atomic), plus an append-only `plays` history table.
+// One Durable Object per room. Owns the live room: queue, votes, now playing, presence, chat, reactions, skip votes.
+// - State: one JSON row in SQLite (small; every write is atomic), plus append-only plays/chat/reactions tables.
 // - Clock: an alarm fires when the current track ends; RoomDO is the single source of time.
 // - WebSockets: hibernation API; each socket's user rides along as an attachment.
 
 import { DurableObject } from "cloudflare:workers";
 import { parseClientMsg, type ClientMsg, type ServerMsg } from "../shared/protocol";
-import type { RoomSettings, UserSummary } from "../shared/types";
+import type { ChatMessage, Reaction, RoomSettings, UserSummary } from "../shared/types";
 import {
   addTrack,
   advance,
   initialState,
+  ownerSkip,
   pause,
+  positionMs,
+  reconcileSkip,
   removeTrack,
   resume,
+  setLock,
+  skipState,
   trackEndsAt,
   unvote,
+  unvoteSkip,
+  upgradeState,
   vote,
+  voteSkip,
   type PlayRecord,
   type RoomState,
   type Transition,
@@ -24,12 +32,20 @@ import {
 /** Header the Worker sets (after checking the session) when forwarding a WebSocket upgrade. */
 export const USER_HEADER = "X-LA-User";
 
+export const CHAT_KEEP = 200;
+export const CHAT_ON_JOIN = 50;
+const CHAT_MIN_INTERVAL_MS = 500;
+const REACT_MIN_INTERVAL_MS = 1_000;
+
 interface Attachment {
   user: UserSummary;
 }
 
 export class RoomDO extends DurableObject<Env> {
   private state: RoomState | null = null;
+  /** Per-socket rate limiting. In memory only: resetting on hibernation is fine. */
+  private lastChatAt = new WeakMap<WebSocket, number>();
+  private lastReactAt = new WeakMap<WebSocket, number>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -44,16 +60,32 @@ export class RoomDO extends DurableObject<Env> {
           ended_at     INTEGER NOT NULL,
           ended_reason TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS chat (
+          seq       INTEGER PRIMARY KEY AUTOINCREMENT,
+          id        TEXT NOT NULL UNIQUE,
+          user_json TEXT NOT NULL,
+          text      TEXT NOT NULL,
+          at        INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS reactions (
+          id        TEXT PRIMARY KEY,
+          play_id   TEXT NOT NULL,
+          user_json TEXT NOT NULL,
+          emoji     TEXT NOT NULL,
+          offset_ms INTEGER NOT NULL,
+          at        INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS reactions_play ON reactions(play_id, offset_ms);
       `);
       const row = ctx.storage.sql.exec<{ json: string }>("SELECT json FROM room_state WHERE id = 1").toArray()[0];
-      this.state = row ? (JSON.parse(row.json) as RoomState) : null;
+      this.state = row ? upgradeState(JSON.parse(row.json)) : null;
     });
   }
 
   // ---------- RPC (called by the Worker) ----------
 
   /** Creates the room. Idempotent: an existing room keeps its state. */
-  async init(settings: RoomSettings): Promise<void> {
+  async init(settings: Omit<RoomSettings, "queueLocked">): Promise<void> {
     if (this.state) return;
     this.save(initialState(settings));
   }
@@ -86,6 +118,8 @@ export class RoomDO extends DurableObject<Env> {
     if (wasEmpty) await this.commit(resume(this.state, Date.now(), crypto.randomUUID()));
     this.send(server, this.snapshot());
     this.broadcastPresence();
+    // A new listener raises the bar for skipping; tell everyone the new "needed".
+    this.broadcastSkip();
 
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -96,6 +130,9 @@ export class RoomDO extends DurableObject<Env> {
     if (msg.type === "ping") return this.send(ws, { type: "pong", t0: msg.t0, serverNow: Date.now() });
 
     const user = (ws.deserializeAttachment() as Attachment).user;
+    if (msg.type === "chat.send") return this.handleChat(ws, user, msg.text);
+    if (msg.type === "react") return this.handleReaction(ws, user, msg.emoji);
+
     const t = this.handle(msg, user);
     if (t.error) this.send(ws, { type: "error", ...t.error });
     await this.commit(t);
@@ -118,18 +155,60 @@ export class RoomDO extends DurableObject<Env> {
 
   // ---------- internals ----------
 
-  private handle(msg: Exclude<ClientMsg, { type: "ping" }>, user: UserSummary): Transition {
+  private handle(msg: Exclude<ClientMsg, { type: "ping" | "chat.send" | "react" }>, user: UserSummary): Transition {
     const state = this.state!;
+    const now = Date.now();
     switch (msg.type) {
       case "queue.add":
-        return addTrack(state, msg.track, user, Date.now(), crypto.randomUUID(), crypto.randomUUID());
+        return addTrack(state, msg.track, user, now, crypto.randomUUID(), crypto.randomUUID());
       case "queue.vote":
         return vote(state, msg.id, user.id);
       case "queue.unvote":
         return unvote(state, msg.id, user.id);
       case "queue.remove":
         return removeTrack(state, msg.id, user.id);
+      case "skip.vote":
+        return voteSkip(state, user.id, this.presentIds(), now, crypto.randomUUID());
+      case "skip.unvote":
+        return unvoteSkip(state, user.id);
+      case "owner.skip":
+        return ownerSkip(state, user.id, now, crypto.randomUUID());
+      case "owner.lock":
+        return setLock(state, user.id, msg.locked);
     }
+  }
+
+  private handleChat(ws: WebSocket, user: UserSummary, text: string): void {
+    const now = Date.now();
+    if (now - (this.lastChatAt.get(ws) ?? 0) < CHAT_MIN_INTERVAL_MS) {
+      return this.send(ws, { type: "error", code: "rate_limited", message: "Slow down a little." });
+    }
+    this.lastChatAt.set(ws, now);
+    const message: ChatMessage = { id: crypto.randomUUID(), user, text, at: now };
+    const sql = this.ctx.storage.sql;
+    sql.exec("INSERT INTO chat (id, user_json, text, at) VALUES (?, ?, ?, ?)", message.id, JSON.stringify(user), text, now);
+    sql.exec("DELETE FROM chat WHERE seq <= (SELECT MAX(seq) FROM chat) - ?", CHAT_KEEP);
+    this.broadcast({ type: "chat", message });
+  }
+
+  private handleReaction(ws: WebSocket, user: UserSummary, emoji: Reaction["emoji"]): void {
+    const now = Date.now();
+    const np = this.state?.nowPlaying;
+    if (!np || np.pausedAt !== null) return this.send(ws, { type: "error", code: "nothing_playing", message: "Nothing is playing." });
+    if (now - (this.lastReactAt.get(ws) ?? 0) < REACT_MIN_INTERVAL_MS) return; // silently drop button-mashing
+    this.lastReactAt.set(ws, now);
+    const offsetMs = Math.max(0, Math.min(np.track.durationMs, positionMs(np, now)));
+    const reaction: Reaction = { id: crypto.randomUUID(), playId: np.playId, user, emoji, offsetMs, at: now };
+    this.ctx.storage.sql.exec(
+      "INSERT INTO reactions (id, play_id, user_json, emoji, offset_ms, at) VALUES (?, ?, ?, ?, ?, ?)",
+      reaction.id,
+      reaction.playId,
+      JSON.stringify(user),
+      emoji,
+      offsetMs,
+      now,
+    );
+    this.broadcast({ type: "reaction", reaction });
   }
 
   private async onSocketGone(ws: WebSocket, code: number, reason: string): Promise<void> {
@@ -140,19 +219,27 @@ export class RoomDO extends DurableObject<Env> {
     } catch {
       // already closed
     }
-    const remaining = this.ctx.getWebSockets().filter((s) => s !== ws);
-    if (remaining.length === 0 && this.state) {
-      await this.commit(pause(this.state, Date.now()));
+    const presentIds = this.presentIds(ws);
+    if (this.state) {
+      if (presentIds.length === 0) {
+        await this.commit(pause(this.state, Date.now()));
+      } else {
+        // Someone leaving lowers the bar; the remaining votes might now be enough.
+        const t = reconcileSkip(this.state, presentIds, Date.now(), crypto.randomUUID(), true);
+        await this.commit(t, ws);
+      }
     }
     this.broadcastPresence(ws);
   }
 
   /** Persist first, then broadcast, then (re)arm the alarm to match the new state. */
-  private async commit(t: Transition): Promise<void> {
+  private async commit(t: Transition, exclude?: WebSocket): Promise<void> {
     if (t.ended) this.recordPlay(t.ended);
-    if (t.queueChanged || t.nowPlayingChanged) this.save(t.state);
-    if (t.queueChanged) this.broadcast({ type: "queue", items: t.state.queue });
-    if (t.nowPlayingChanged) this.broadcast({ type: "nowPlaying", nowPlaying: t.state.nowPlaying, serverNow: Date.now() });
+    if (t.queueChanged || t.nowPlayingChanged || t.skipChanged || t.settingsChanged) this.save(t.state);
+    if (t.settingsChanged) this.broadcast({ type: "settings", settings: t.state.settings }, exclude);
+    if (t.queueChanged) this.broadcast({ type: "queue", items: t.state.queue }, exclude);
+    if (t.nowPlayingChanged) this.broadcast({ type: "nowPlaying", nowPlaying: t.state.nowPlaying, serverNow: Date.now() }, exclude);
+    if (t.skipChanged || t.nowPlayingChanged) this.broadcastSkip(exclude);
     await this.syncAlarm();
   }
 
@@ -197,6 +284,30 @@ export class RoomDO extends DurableObject<Env> {
     return [...byId.values()];
   }
 
+  private presentIds(exclude?: WebSocket): string[] {
+    return this.presence(exclude).map((u) => u.id);
+  }
+
+  private recentChat(): ChatMessage[] {
+    return this.ctx.storage.sql
+      .exec<{ id: string; user_json: string; text: string; at: number }>("SELECT id, user_json, text, at FROM chat ORDER BY seq DESC LIMIT ?", CHAT_ON_JOIN)
+      .toArray()
+      .reverse()
+      .map((r) => ({ id: r.id, user: JSON.parse(r.user_json) as UserSummary, text: r.text, at: r.at }));
+  }
+
+  private currentReactions(): Reaction[] {
+    const playId = this.state?.nowPlaying?.playId;
+    if (!playId) return [];
+    return this.ctx.storage.sql
+      .exec<{ id: string; user_json: string; emoji: Reaction["emoji"]; offset_ms: number; at: number }>(
+        "SELECT id, user_json, emoji, offset_ms, at FROM reactions WHERE play_id = ? ORDER BY offset_ms LIMIT 500",
+        playId,
+      )
+      .toArray()
+      .map((r) => ({ id: r.id, playId, user: JSON.parse(r.user_json) as UserSummary, emoji: r.emoji, offsetMs: r.offset_ms, at: r.at }));
+  }
+
   private snapshot(): ServerMsg {
     const s = this.state!;
     return {
@@ -205,12 +316,20 @@ export class RoomDO extends DurableObject<Env> {
       queue: s.queue,
       nowPlaying: s.nowPlaying,
       presence: this.presence(),
+      chat: this.recentChat(),
+      reactions: this.currentReactions(),
+      skip: skipState(s, this.presentIds()),
       serverNow: Date.now(),
     };
   }
 
   private broadcastPresence(exclude?: WebSocket): void {
     this.broadcast({ type: "presence", users: this.presence(exclude) }, exclude);
+  }
+
+  private broadcastSkip(exclude?: WebSocket): void {
+    if (!this.state) return;
+    this.broadcast({ type: "skip", skip: skipState(this.state, this.presentIds(exclude)) }, exclude);
   }
 
   private broadcast(msg: ServerMsg, exclude?: WebSocket): void {

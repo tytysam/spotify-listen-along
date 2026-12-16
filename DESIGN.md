@@ -1,6 +1,6 @@
 # Listen Along v2 — design
 
-Status: **Phases 0–1 done; v1 parity is live on workers.dev** (Dec 2026). The current 2021 codebase is described in [README.md](README.md). Phase plans: [PHASE-1.md](PHASE-1.md) (done), [PHASE-2.md](PHASE-2.md) (built, awaiting live check).
+Status: **Phases 0–2 done and live on workers.dev** (Dec 2026). The current 2021 codebase is described in [README.md](README.md). Phase plans: [PHASE-1.md](PHASE-1.md) (done), [PHASE-2.md](PHASE-2.md) (done), [PHASE-3.md](PHASE-3.md) (built on `phase-3-social-controls`, awaiting live check).
 
 ## Product
 
@@ -57,11 +57,11 @@ The client sends the track summary it already got from search, `{uri, id, name, 
 As built in Phase 1, the live state (settings, queue with voters, now playing) is **one JSON row**. It's small (the queue is capped at 200), every write is atomic, and the pure functions in `worker/room-logic.ts` operate on the whole state. History is a separate append-only table:
 
 ```
-room_state(id = 1, json)                       -- RoomState: { settings, queue[], nowPlaying }
+room_state(id = 1, json)                       -- RoomState: { settings (incl. queueLocked), queue[], nowPlaying, skipVotes[] }
 plays(play_id, track_json, queued_by, started_at, ended_at, ended_reason)  -- 'finished' | 'skipped'
--- later phases: chat(id, user_json, text, at)  -- keep the last ~200
---               reactions(id, play_id, user_id, emoji, offset_ms, at)
---               skip votes and owner settings (queue_locked, seed_playlist_uri) go in RoomState
+chat(seq, id, user_json, text, at)             -- Phase 3; keeps the last 200
+reactions(id, play_id, user_json, emoji, offset_ms, at)  -- Phase 3; offset stamped by the room
+-- Phase 4: seed_playlist_uri goes in settings
 ```
 
 ### Playback clock
@@ -83,16 +83,16 @@ The room is the single source of the clock. Now-playing is just `{track, started
 | `queue.add` | `track` |
 | `queue.vote` / `queue.unvote` | `id` |
 | `queue.remove` | `id` (the person who queued it, or the owner) |
-| `skip.vote` | — |
+| `skip.vote` / `skip.unvote` | — |
 | `owner.skip` / `owner.lock` | — / `locked` |
-| `owner.seed` | `playlistUri` |
+| `owner.seed` | `playlistUri` (Phase 4) |
 | `chat.send` | `text` |
-| `react` | `emoji`, `offsetMs` |
+| `react` | `emoji` (the room stamps the offset) |
 | `ping` | `t0` |
 
 | Room → client | Payload |
 |---|---|
-| `snapshot` | full state on join: settings, queue, nowPlaying, presence, recent chat, skip votes |
+| `snapshot` | full state on join: settings, queue, nowPlaying, presence, last 50 chat messages, reactions on the current play, skip votes |
 | `queue` | `items` (with voter ids) |
 | `nowPlaying` | `track`, `queuedBy`, `startedAt` or `null` |
 | `presence` | `users` |
@@ -160,7 +160,7 @@ What changes in the design:
 
 0. ✅ **Spotify capability spike** (done; see Phase 0 results above). A throwaway Worker that logs in, then checks: `GET /search`, `GET /me/player/devices`, `PUT /me/player/play` with `position_ms`, starting the Web Playback SDK and playing a track, `GET /playlists/{id}/items` (or `/tracks`), and creating a playlist and adding items. Record what works. **Gate**: adjust the features to the results.
 1. ✅ **Skeleton = v1 parity on Cloudflare.** Vite + Worker + Hono auth (D1 users and sessions, encrypted refresh tokens), creating and joining rooms, a RoomDO with queue, votes, remove, alarm-driven advance, pause/resume and presence, playback through Connect, and the brand styling. Includes RoomDO unit tests.
-2. **Web Playback SDK** player mode, clock-offset sync and drift correction.
+2. ✅ **Web Playback SDK** player mode, clock-offset sync and drift correction.
 3. **Social and control**: chat, reactions, vote-to-skip, owner controls (skip, remove, lock).
 4. **History and Auto-DJ**: a room history view, export to a playlist, a seed playlist, and history shuffle.
 5. **Ship**: custom domain, production redirect URI, Spotify allowlist, polish.
