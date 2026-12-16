@@ -3,6 +3,7 @@ import { SEED_MAX_TRACKS, type ClientMsg } from "../../shared/protocol";
 import { useSession } from "../App";
 import { getMyPlaylists, getPlaylist, getPlaylistTracks, parsePlaylistRef, SpotifyError, type PlaylistSummary } from "../lib/spotify";
 import { useRoom } from "../store";
+import { Switch } from "./ui/Switch";
 
 /** Auto-DJ status for everyone; the owner also gets the on/off toggle and the seed playlist picker. */
 export function AutoDj({ send }: { send: (msg: ClientMsg) => boolean }) {
@@ -18,14 +19,7 @@ export function AutoDj({ send }: { send: (msg: ClientMsg) => boolean }) {
       <div className="card-head">
         <h2 className="card-title">Auto-DJ</h2>
         {isOwner ? (
-          <button
-            className={`btn btn-sm btn-toggle ${autoDj ? "is-on" : ""}`}
-            aria-pressed={autoDj}
-            onClick={() => send({ type: "owner.autodj", enabled: !autoDj })}
-            title={autoDj ? "Turn Auto-DJ off" : "Turn Auto-DJ on"}
-          >
-            {autoDj ? "On" : "Off"}
-          </button>
+          <Switch label="Auto-DJ" checked={autoDj} onChange={(enabled) => send({ type: "owner.autodj", enabled })} />
         ) : (
           <span className="muted small">{autoDj ? "On" : "Off"}</span>
         )}

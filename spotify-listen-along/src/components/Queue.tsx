@@ -1,8 +1,11 @@
+import { useRef } from "react";
 import type { ClientMsg } from "../../shared/protocol";
+import { useFlip } from "../lib/useFlip";
 import { useSession } from "../App";
 import { useRoom } from "../store";
 import { Avatar } from "./Avatar";
 import { LockIcon } from "./icons/LockIcon";
+import { RollingNumber } from "./ui/RollingNumber";
 
 export function Queue({ send }: { send: (msg: ClientMsg) => boolean }) {
   const { user } = useSession();
@@ -10,6 +13,9 @@ export function Queue({ send }: { send: (msg: ClientMsg) => boolean }) {
   const ownerId = useRoom((s) => s.settings?.ownerId);
   const locked = useRoom((s) => !!s.settings?.queueLocked);
   const isOwner = !!user && ownerId === user.id;
+  const listRef = useRef<HTMLOListElement>(null);
+  // Rows glide to their new spots when votes reorder the queue.
+  useFlip(listRef, queue.map((q) => q.id).join(","));
 
   return (
     <section className="card">
@@ -36,13 +42,13 @@ export function Queue({ send }: { send: (msg: ClientMsg) => boolean }) {
       {queue.length === 0 ? (
         <p className="muted">The queue is empty. Search for a song above.</p>
       ) : (
-        <ol className="queue">
+        <ol className="queue" ref={listRef}>
           {queue.map((item, i) => {
             const mine = item.queuedBy.id === user?.id;
             const voted = !!user && item.voters.includes(user.id);
             const canRemove = mine || ownerId === user?.id;
             return (
-              <li key={item.id} className="queue-item">
+              <li key={item.id} className="queue-item" data-flip-key={item.id}>
                 <span className="queue-pos muted">{i + 1}</span>
                 {item.track.albumArt ? <img className="queue-art" src={item.track.albumArt} alt="" /> : <span className="queue-art" />}
                 <span className="queue-text">
@@ -55,7 +61,7 @@ export function Queue({ send }: { send: (msg: ClientMsg) => boolean }) {
                 <span className="queue-votes">
                   {mine ? (
                     <span className="vote-count muted" title="Votes">
-                      ▲ {item.voters.length}
+                      ▲ <RollingNumber value={item.voters.length} />
                     </span>
                   ) : (
                     <button
@@ -64,7 +70,7 @@ export function Queue({ send }: { send: (msg: ClientMsg) => boolean }) {
                       title={voted ? "Remove your vote" : "Vote this up"}
                       onClick={() => send({ type: voted ? "queue.unvote" : "queue.vote", id: item.id })}
                     >
-                      ▲ {item.voters.length}
+                      ▲ <RollingNumber value={item.voters.length} />
                     </button>
                   )}
                 </span>

@@ -12,6 +12,8 @@ export function Chat({ send }: { send: (msg: ClientMsg) => boolean }) {
   const [text, setText] = useState("");
   const listRef = useRef<HTMLOListElement>(null);
   const stickToBottom = useRef(true);
+  // Only messages that arrive while you're here pop in; the backlog just appears.
+  const mountedAt = useRef(Date.now());
 
   // Follow new messages unless the reader has scrolled up.
   useEffect(() => {
@@ -45,7 +47,7 @@ export function Chat({ send }: { send: (msg: ClientMsg) => boolean }) {
         {chat.map((m, i) => {
           const sameAsPrev = chat[i - 1]?.user.id === m.user.id && m.at - chat[i - 1]!.at < 5 * 60_000;
           return (
-            <li key={m.id} className={`chat-msg ${m.user.id === user?.id ? "is-mine" : ""} ${sameAsPrev ? "is-cont" : ""}`}>
+            <li key={m.id} className={`chat-msg ${m.user.id === user?.id ? "is-mine" : ""} ${sameAsPrev ? "is-cont" : ""} ${m.at > mountedAt.current ? "is-new" : ""}`}>
               {!sameAsPrev && (
                 <div className="chat-meta">
                   <Avatar user={m.user} size={18} />

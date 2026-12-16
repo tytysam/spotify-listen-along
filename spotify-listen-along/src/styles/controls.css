@@ -1,0 +1,132 @@
+/* Buttons, inputs, pills, banners, segmented control. */
+
+/* ---------- buttons ---------- */
+.btn {
+  position: relative;
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2);
+  min-height: 40px; padding: 0 var(--s-4);
+  border-radius: var(--r-pill); border: 1px solid var(--dark);
+  background: var(--dark); color: var(--light);
+  font-weight: 600; font-size: 0.95rem; line-height: 1; white-space: nowrap; text-decoration: none; cursor: pointer;
+  transition: transform var(--dur-2) var(--ease-spring), background-color var(--dur-2) var(--ease-liquid), border-color var(--dur-2) var(--ease-liquid), color var(--dur-2) var(--ease-liquid), box-shadow var(--dur-2) var(--ease-liquid);
+}
+.btn:active:not(:disabled) { transform: scale(0.96); transition-duration: var(--dur-1); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btn:focus-visible { outline: none; box-shadow: var(--glow); }
+.btn-sm { min-height: 32px; padding: 0 var(--s-3); font-size: 0.85rem; }
+.btn-lg { min-height: 48px; padding: 0 var(--s-5); font-size: 1.05rem; }
+.btn-ghost { background: transparent; border-color: transparent; color: var(--dark); }
+.btn-ghost:hover { background: var(--highlight); }
+.btn-outline { background: transparent; color: var(--dark); border-color: var(--dark); }
+
+/* Liquid hover: outline-style buttons fill from the bottom with a soft, rounded-topped tide. */
+.btn-outline, .btn-vote:not(.is-voted), .btn-toggle:not(.is-on) { overflow: hidden; isolation: isolate; }
+.btn-outline::before, .btn-vote:not(.is-voted)::before, .btn-toggle:not(.is-on)::before {
+  content: ""; position: absolute; z-index: -1; left: -10%; right: -10%; top: 0; bottom: -2px;
+  background: color-mix(in oklab, var(--accent) 24%, transparent);
+  border-radius: 45% 55% 0 0 / 14px 14px 0 0;
+  transform: translateY(105%);
+  transition: transform var(--dur-3) var(--ease-liquid), border-radius var(--dur-3) var(--ease-liquid);
+}
+.btn-outline:hover::before, .btn-vote:not(.is-voted):hover::before, .btn-toggle:not(.is-on):hover::before {
+  transform: translateY(0); border-radius: 50% 50% 0 0 / 3px 3px 0 0;
+  transition-timing-function: var(--ease-spring), var(--ease-liquid);
+}
+.btn-spotify { background: var(--spotify); border-color: var(--spotify); color: var(--spotify-ink); }
+.btn-icon { min-height: 32px; min-width: 32px; padding: 0; background: transparent; border-color: transparent; color: var(--muted); }
+.btn-icon:hover { color: var(--dark); background: var(--highlight); }
+.btn-vote { min-height: 30px; padding: 0 var(--s-3); background: transparent; color: var(--dark); border-color: var(--dark); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.btn-vote.is-voted { background: var(--dark); color: var(--light); border-color: var(--dark); }
+.btn-toggle { background: transparent; color: var(--dark); border-color: var(--dark); }
+.btn-toggle.is-on { background: var(--dark); color: var(--light); border-color: var(--dark); }
+
+/* ---------- inputs ---------- */
+.input {
+  width: 100%; min-height: 40px; padding: 0 var(--s-4);
+  border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--card); color: var(--dark);
+  transition: border-color var(--dur-2) var(--ease-liquid), box-shadow var(--dur-2) var(--ease-liquid);
+}
+.input::placeholder { color: var(--muted); opacity: 0.8; }
+.input:hover { border-color: color-mix(in oklab, var(--line) 50%, var(--muted)); }
+.input:focus-visible { outline: none; border-color: color-mix(in oklab, var(--accent) 70%, var(--dark)); box-shadow: var(--glow); }
+select.input { padding-right: var(--s-6); }
+.input-sm { width: auto; min-height: 32px; padding: 0 var(--s-3); font-size: 0.88rem; }
+
+/* ---------- pills, banners ---------- */
+.banner { padding: var(--s-2) var(--s-4); border-radius: var(--r-md); margin: var(--s-2) 0; }
+.banner-error { background: var(--error-bg); color: var(--error-ink); }
+.status-pill { font-size: 0.8rem; font-weight: 600; padding: var(--s-1) var(--s-3); border-radius: var(--r-pill); background: var(--highlight); animation: pill-pulse 1.8s ease-in-out infinite; }
+.tag { font-size: 0.72rem; font-weight: 600; padding: 0.1rem var(--s-2); border-radius: var(--r-pill); border: 1px solid var(--line); color: var(--muted); }
+.avatar { border-radius: 50%; object-fit: cover; background: var(--line); flex: none; }
+.avatar-dj { display: inline-flex; align-items: center; justify-content: center; background: var(--dark); color: var(--spotify); }
+
+/* ---------- segmented: a liquid pill that stretches as it travels (ui/Segmented.tsx) ---------- */
+.segmented { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px; border-radius: var(--r-pill); background: var(--line-soft); box-shadow: inset 0 0 0 1px var(--line); }
+.seg-pill { position: absolute; z-index: -1; top: 3px; bottom: 3px; border-radius: var(--r-pill); background: var(--dark); box-shadow: 0 2px 6px rgba(32, 32, 32, 0.2); }
+.seg { border: none; background: transparent; min-height: 32px; padding: 0 var(--s-3); border-radius: var(--r-pill); font-size: 0.85rem; font-weight: 600; cursor: pointer; color: var(--muted); white-space: nowrap; transition: color var(--dur-3) var(--ease-liquid); }
+.seg:hover { color: var(--dark); }
+.seg.is-on { color: var(--light); }
+.seg:focus-visible { outline: none; box-shadow: var(--glow); }
+
+/* ---------- switch (ui/Switch.tsx) ---------- */
+.switch { position: relative; flex: none; width: 46px; height: 28px; padding: 0; border-radius: var(--r-pill); border: 1px solid var(--dark); background: var(--card); cursor: pointer; overflow: hidden; isolation: isolate; }
+.switch:focus-visible { outline: none; box-shadow: var(--glow); }
+.switch:disabled { opacity: 0.45; cursor: default; }
+.switch-flood { position: absolute; inset: 0; z-index: -1; background: var(--dark); clip-path: circle(0 at 13px 50%); transition: clip-path var(--dur-3) var(--ease-liquid); }
+.switch.is-on .switch-flood { clip-path: circle(120% at 32px 50%); }
+.switch-knob {
+  position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: var(--r-pill);
+  background: var(--dark);
+  transition: transform var(--dur-3) var(--ease-spring), width var(--dur-2) var(--ease-spring), background-color var(--dur-2);
+}
+.switch.is-on .switch-knob { transform: translateX(18px); background: var(--light); }
+/* Pressing stretches the knob towards where it's going. */
+.switch:active:not(:disabled) .switch-knob { width: 26px; }
+.switch.is-on:active:not(:disabled) .switch-knob { transform: translateX(12px); }
+.switch-row { display: inline-flex; align-items: center; gap: var(--s-2); font-size: 0.85rem; font-weight: 600; }
+
+/* ---------- checkbox (ui/Checkbox.tsx) ---------- */
+.checkbox { display: inline-flex; align-items: center; gap: var(--s-2); cursor: pointer; font-size: 0.85rem; font-weight: 600; user-select: none; }
+.checkbox.is-disabled { opacity: 0.45; cursor: default; }
+.checkbox-box { position: relative; display: grid; place-items: center; width: 20px; height: 20px; flex: none; border-radius: 6px; border: 1.5px solid var(--dark); background: var(--card); color: var(--light); overflow: hidden; isolation: isolate; transition: transform var(--dur-2) var(--ease-spring); }
+.checkbox-box::before { content: ""; position: absolute; inset: -2px; z-index: -1; border-radius: 50%; background: var(--dark); transform: scale(0); transition: transform var(--dur-3) var(--ease-spring), border-radius var(--dur-3) var(--ease-liquid); }
+.checkbox-box path { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset var(--dur-2) var(--ease-liquid); }
+.checkbox input:checked + .checkbox-box::before { transform: scale(1); border-radius: 4px; }
+.checkbox input:checked + .checkbox-box path { stroke-dashoffset: 0; transition-delay: 140ms; transition-duration: var(--dur-3); }
+.checkbox:active .checkbox-box { transform: scale(0.9); }
+.checkbox input:focus-visible + .checkbox-box { box-shadow: var(--glow); }
+
+/* ---------- select (ui/Select.tsx) ---------- */
+.select { position: relative; display: inline-block; min-width: 0; }
+.select-button {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); width: 100%;
+  min-height: 40px; padding: 0 var(--s-3) 0 var(--s-4);
+  border-radius: var(--r-pill); border: 1px solid var(--dark); background: var(--card); color: var(--dark);
+  font-weight: 600; font-size: 0.95rem; text-align: left; cursor: pointer;
+  transition: box-shadow var(--dur-2) var(--ease-liquid), transform var(--dur-2) var(--ease-spring);
+}
+.select-sm .select-button { min-height: 32px; padding: 0 var(--s-2) 0 var(--s-3); font-size: 0.85rem; }
+.select-button:active { transform: scale(0.98); }
+.select-button:focus-visible { outline: none; box-shadow: var(--glow); }
+.select-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-value.is-placeholder { color: var(--muted); }
+.select-chevron { flex: none; transition: transform var(--dur-3) var(--ease-spring); }
+.select.is-open .select-chevron { transform: rotate(180deg); }
+.select-list {
+  position: absolute; z-index: 20; top: calc(100% + var(--s-1)); left: 0; min-width: 100%; max-height: 260px; overflow-y: auto; overscroll-behavior: contain;
+  list-style: none; margin: 0; padding: var(--s-1);
+  background: var(--card); border-radius: var(--r-md); box-shadow: var(--shadow-pop); border: 1px solid var(--line);
+  transform-origin: top center; animation: drip-open var(--dur-3) var(--ease-spring) both;
+}
+.select-list:focus { outline: none; }
+.select-hl { position: absolute; left: var(--s-1); right: var(--s-1); z-index: 0; border-radius: var(--r-sm); background: var(--highlight); pointer-events: none; transition: top var(--dur-3) var(--ease-spring), height var(--dur-2) var(--ease-liquid); }
+.select-option { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--s-2); min-height: 36px; padding: 0 var(--s-3); border-radius: var(--r-sm); cursor: pointer; white-space: nowrap; font-size: 0.9rem; font-weight: 500; }
+.select-option[aria-selected="true"] { font-weight: 700; }
+.select-option-hint { color: var(--muted); font-size: 0.8rem; }
+.select-check { margin-left: auto; flex: none; }
+
+/* ---------- rolling numbers (ui/RollingNumber.tsx) ---------- */
+.rolling { display: inline-flex; overflow: hidden; height: 1.15em; line-height: 1.15; vertical-align: -0.15em; }
+.rolling > span { display: inline-block; }
+.rolling-up { animation: roll-up var(--dur-3) var(--ease-spring) both; }
+.rolling-down { animation: roll-down var(--dur-3) var(--ease-spring) both; }
