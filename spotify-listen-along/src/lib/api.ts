@@ -1,6 +1,6 @@
 // Fetch wrappers for the Worker's /api and /auth routes.
 
-import type { RoomSummary, UserSummary } from "../../shared/types";
+import type { HistoryPage, RoomSummary, UserSummary } from "../../shared/types";
 
 export class ApiError extends Error {
   constructor(
@@ -36,6 +36,13 @@ export async function getMe(): Promise<UserSummary | null> {
 export const listRooms = () => request<RoomSummary[]>("/api/rooms");
 export const getRoom = (slug: string) => request<RoomSummary>(`/api/rooms/${encodeURIComponent(slug)}`);
 export const createRoom = (name: string) => request<RoomSummary>("/api/rooms", { method: "POST", body: JSON.stringify({ name }) });
+export function getHistory(slug: string, opts: { before?: number | null; since?: number; limit?: number } = {}): Promise<HistoryPage> {
+  const q = new URLSearchParams();
+  if (opts.before != null) q.set("before", String(opts.before));
+  if (opts.since != null) q.set("since", String(opts.since));
+  if (opts.limit != null) q.set("limit", String(opts.limit));
+  return request<HistoryPage>(`/api/rooms/${encodeURIComponent(slug)}/history?${q}`);
+}
 export const logout = () => request<{ ok: true }>("/auth/logout", { method: "POST" });
 
 export const loginUrl = (returnTo = location.pathname + location.search) => `/auth/login?returnTo=${encodeURIComponent(returnTo)}`;

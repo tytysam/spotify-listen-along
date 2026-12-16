@@ -107,6 +107,91 @@ export async function getTrack(id: string): Promise<Track> {
   return toTrack((await res.json()) as SpotifyTrack);
 }
 
+// ---------- Playlists (Auto-DJ seed, history export) ----------
+
+export interface PlaylistSummary {
+  id: string;
+  uri: string;
+  name: string;
+  image: string | null;
+  owner: string;
+  total: number | null;
+}
+
+interface SpotifyPlaylist {
+  id: string;
+  uri: string;
+  name: string;
+  images?: { url: string; width?: number | null }[] | null;
+  owner?: { id?: string; display_name?: string | null };
+  items?: { total?: number };
+  tracks?: { total?: number };
+}
+
+const smallestImage = (images: { url: string; width?: number | null }[] | null | undefined): string | null => {
+  const sorted = [...(images ?? [])].sort((a, b) => (a.width ?? 0) - (b.width ?? 0));
+  const url = (sorted.find((i) => (i.width ?? 0) >= 150) ?? sorted[sorted.length - 1])?.url ?? null;
+  return url?.startsWith("https://") ? url : null;
+};
+
+const toPlaylist = (p: SpotifyPlaylist): PlaylistSummary => ({
+  id: p.id,
+  uri: p.uri,
+  name: p.name,
+  image: smallestImage(p.images),
+  owner: p.owner?.display_name || p.owner?.id || "",
+  total: p.items?.total ?? p.tracks?.total ?? null,
+});
+
+/** Playlists the user owns or follows (first 50). */
+export async function getMyPlaylists(): Promise<PlaylistSummary[]> {
+  const res = await sp("/me/playlists?limit=50");
+  const body = (await res.json()) as { items?: (SpotifyPlaylist | null)[] };
+  return (body.items ?? []).filter((p): p is SpotifyPlaylist => !!p?.id).map(toPlaylist);
+}
+
+export async function getPlaylist(id: string): Promise<PlaylistSummary> {
+  const res = await sp(`/playlists/${encodeURIComponent(id)}`);
+  return toPlaylist((await res.json()) as SpotifyPlaylist);
+}
+
+/** Playlist id from an open.spotify.com link or spotify:playlist: URI, else null. */
+export function parsePlaylistRef(text: string): string | null {
+  const m = text.trim().match(/^(?:https?:\/\/(?:open|play)\.spotify\.com\/(?:intl-[a-z-]+\/)?playlist\/|spotify:playlist:)([A-Za-z0-9]{22})/);
+  return m?.[1] ?? null;
+}
+
+/** Up to `max` playable tracks of a playlist (local files, episodes and unavailable tracks are skipped). */
+export async function getPlaylistTracks(id: string, max = 500): Promise<Track[]> {
+  const tracks: Track[] = [];
+  for (let offset = 0; tracks.length < max; offset += 100) {
+    const res = await sp(`/playlists/${encodeURIComponent(id)}/items?limit=100&offset=${offset}`);
+    const body = (await res.json()) as {
+      items?: ({ item?: (SpotifyTrack & { type?: string }) | null; track?: (SpotifyTrack & { type?: string }) | null; is_local?: boolean } | null)[];
+      next?: string | null;
+    };
+    for (const entry of body.items ?? []) {
+      const t = entry?.item ?? entry?.track;
+      if (!t || entry?.is_local || (t.type && t.type !== "track") || !/^spotify:track:[A-Za-z0-9]{22}$/.test(t.uri ?? "")) continue;
+      if (!t.duration_ms || !t.artists?.length) continue;
+      tracks.push(toTrack(t));
+      if (tracks.length >= max) break;
+    }
+    if (!body.next || !body.items?.length) break;
+  }
+  return tracks;
+}
+
+/** Creates a private playlist in the user's account and fills it; returns its Spotify web link. */
+export async function createPlaylistWith(name: string, description: string, uris: string[]): Promise<string> {
+  const res = await sp("/me/playlists", { method: "POST", body: JSON.stringify({ name, description, public: false }) });
+  const playlist = (await res.json()) as { id: string; external_urls?: { spotify?: string } };
+  for (let i = 0; i < uris.length; i += 100) {
+    await sp(`/playlists/${encodeURIComponent(playlist.id)}/items`, { method: "POST", body: JSON.stringify({ uris: uris.slice(i, i + 100) }) });
+  }
+  return playlist.external_urls?.spotify ?? `https://open.spotify.com/playlist/${playlist.id}`;
+}
+
 export interface Device {
   id: string;
   name: string;

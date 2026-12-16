@@ -1,11 +1,11 @@
-// One Durable Object per room. Owns the live room: queue, votes, now playing, presence, chat, reactions, skip votes.
+// One Durable Object per room. Owns the live room: queue, votes, now playing, presence, chat, reactions, skip votes, Auto-DJ.
 // - State: one JSON row in SQLite (small; every write is atomic), plus append-only plays/chat/reactions tables.
 // - Clock: an alarm fires when the current track ends; RoomDO is the single source of time.
 // - WebSockets: hibernation API; each socket's user rides along as an attachment.
 
 import { DurableObject } from "cloudflare:workers";
 import { parseClientMsg, type ClientMsg, type ServerMsg } from "../shared/protocol";
-import type { ChatMessage, Reaction, RoomSettings, UserSummary } from "../shared/types";
+import type { ChatMessage, HistoryPage, HistoryPlay, Reaction, RoomSettings, Track, UserSummary } from "../shared/types";
 import {
   addTrack,
   advance,
@@ -16,7 +16,10 @@ import {
   reconcileSkip,
   removeTrack,
   resume,
+  setAutoDj,
   setLock,
+  setSeed,
+  startIfIdle,
   skipState,
   trackEndsAt,
   unvote,
@@ -24,6 +27,7 @@ import {
   upgradeState,
   vote,
   voteSkip,
+  type AutoPick,
   type PlayRecord,
   type RoomState,
   type Transition,
@@ -36,6 +40,10 @@ export const CHAT_KEEP = 200;
 export const CHAT_ON_JOIN = 50;
 const CHAT_MIN_INTERVAL_MS = 500;
 const REACT_MIN_INTERVAL_MS = 1_000;
+/** History shuffle needs at least this many distinct finished tracks, or it would loop a handful of songs. */
+export const HISTORY_MIN_TRACKS = 5;
+const RECENT_MAX = 50;
+export const HISTORY_PAGE_MAX = 500;
 
 interface Attachment {
   user: UserSummary;
@@ -76,6 +84,11 @@ export class RoomDO extends DurableObject<Env> {
           at        INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS reactions_play ON reactions(play_id, offset_ms);
+        CREATE TABLE IF NOT EXISTS seed_tracks (
+          track_id   TEXT PRIMARY KEY,
+          track_json TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS plays_started ON plays(started_at);
       `);
       const row = ctx.storage.sql.exec<{ json: string }>("SELECT json FROM room_state WHERE id = 1").toArray()[0];
       this.state = row ? upgradeState(JSON.parse(row.json)) : null;
@@ -85,7 +98,7 @@ export class RoomDO extends DurableObject<Env> {
   // ---------- RPC (called by the Worker) ----------
 
   /** Creates the room. Idempotent: an existing room keeps its state. */
-  async init(settings: Omit<RoomSettings, "queueLocked">): Promise<void> {
+  async init(settings: Pick<RoomSettings, "slug" | "name" | "ownerId">): Promise<void> {
     if (this.state) return;
     this.save(initialState(settings));
   }
@@ -93,6 +106,52 @@ export class RoomDO extends DurableObject<Env> {
   /** For tests and debugging. */
   async getState(): Promise<RoomState | null> {
     return this.state;
+  }
+
+  /** Finished and skipped plays, newest first, with reaction counts. `before`/`since` are started_at bounds. */
+  async getHistory(opts: { before?: number | null; since?: number | null; limit?: number } = {}): Promise<HistoryPage> {
+    const limit = Math.max(1, Math.min(HISTORY_PAGE_MAX, Math.floor(opts.limit ?? 30)));
+    const before = opts.before ?? null;
+    const since = opts.since ?? null;
+    const rows = this.ctx.storage.sql
+      .exec<{ play_id: string; track_json: string; queued_by: string; started_at: number; ended_at: number; ended_reason: HistoryPlay["endedReason"] }>(
+        `SELECT play_id, track_json, queued_by, started_at, ended_at, ended_reason FROM plays
+          WHERE (?1 IS NULL OR started_at < ?1) AND (?2 IS NULL OR started_at >= ?2)
+          ORDER BY started_at DESC LIMIT ?3`,
+        before,
+        since,
+        limit + 1,
+      )
+      .toArray();
+    const more = rows.length > limit;
+    const page = rows.slice(0, limit);
+    const counts = new Map<string, { emoji: string; count: number }[]>();
+    if (page.length) {
+      const reactionRows = this.ctx.storage.sql
+        .exec<{ play_id: string; emoji: string; n: number }>(
+          `SELECT play_id, emoji, COUNT(*) AS n FROM reactions
+            WHERE play_id IN (SELECT value FROM json_each(?)) GROUP BY play_id, emoji ORDER BY n DESC, emoji`,
+          JSON.stringify(page.map((r) => r.play_id)),
+        )
+        .toArray();
+      for (const r of reactionRows) {
+        const list = counts.get(r.play_id) ?? [];
+        list.push({ emoji: r.emoji, count: r.n });
+        counts.set(r.play_id, list);
+      }
+    }
+    return {
+      plays: page.map((r) => ({
+        playId: r.play_id,
+        track: JSON.parse(r.track_json) as Track,
+        queuedBy: JSON.parse(r.queued_by) as UserSummary,
+        startedAt: r.started_at,
+        endedAt: r.ended_at,
+        endedReason: r.ended_reason,
+        reactions: counts.get(r.play_id) ?? [],
+      })),
+      nextBefore: more ? page[page.length - 1]!.started_at : null,
+    };
   }
 
   // ---------- WebSocket lifecycle ----------
@@ -133,7 +192,7 @@ export class RoomDO extends DurableObject<Env> {
     if (msg.type === "chat.send") return this.handleChat(ws, user, msg.text);
     if (msg.type === "react") return this.handleReaction(ws, user, msg.emoji);
 
-    const t = this.handle(msg, user);
+    const t = await this.handle(msg, user);
     if (t.error) this.send(ws, { type: "error", ...t.error });
     await this.commit(t);
   }
@@ -150,12 +209,12 @@ export class RoomDO extends DurableObject<Env> {
 
   async alarm(): Promise<void> {
     if (!this.state) return;
-    await this.commit(advance(this.state, Date.now(), crypto.randomUUID()));
+    await this.commit(advance(this.state, Date.now(), crypto.randomUUID(), this.pickAuto()));
   }
 
   // ---------- internals ----------
 
-  private handle(msg: Exclude<ClientMsg, { type: "ping" | "chat.send" | "react" }>, user: UserSummary): Transition {
+  private handle(msg: Exclude<ClientMsg, { type: "ping" | "chat.send" | "react" }>, user: UserSummary): Transition | Promise<Transition> {
     const state = this.state!;
     const now = Date.now();
     switch (msg.type) {
@@ -168,13 +227,26 @@ export class RoomDO extends DurableObject<Env> {
       case "queue.remove":
         return removeTrack(state, msg.id, user.id);
       case "skip.vote":
-        return voteSkip(state, user.id, this.presentIds(), now, crypto.randomUUID());
+        return voteSkip(state, user.id, this.presentIds(), now, crypto.randomUUID(), this.pickAuto());
       case "skip.unvote":
         return unvoteSkip(state, user.id);
       case "owner.skip":
-        return ownerSkip(state, user.id, now, crypto.randomUUID());
+        return ownerSkip(state, user.id, now, crypto.randomUUID(), this.pickAuto());
       case "owner.lock":
         return setLock(state, user.id, msg.locked);
+      case "owner.autodj":
+        return this.thenStartIfIdle(setAutoDj(state, user.id, msg.enabled));
+      case "owner.seed": {
+        const t = setSeed(state, user.id, { ...msg.seed, trackCount: msg.tracks.length });
+        if (t.error) return t;
+        this.replaceSeedTracks(msg.tracks);
+        return this.thenStartIfIdle(t);
+      }
+      case "owner.unseed": {
+        const t = setSeed(state, user.id, null);
+        if (!t.error) this.replaceSeedTracks([]);
+        return t;
+      }
     }
   }
 
@@ -225,11 +297,66 @@ export class RoomDO extends DurableObject<Env> {
         await this.commit(pause(this.state, Date.now()));
       } else {
         // Someone leaving lowers the bar; the remaining votes might now be enough.
-        const t = reconcileSkip(this.state, presentIds, Date.now(), crypto.randomUUID(), true);
+        const t = reconcileSkip(this.state, presentIds, Date.now(), crypto.randomUUID(), true, this.pickAuto());
         await this.commit(t, ws);
       }
     }
     this.broadcastPresence(ws);
+  }
+
+  /** After a settings change, an idle room starts Auto-DJ. Folds both into one transition. */
+  private async thenStartIfIdle(t: Transition): Promise<Transition> {
+    if (t.error || !t.settingsChanged) return t;
+    const started = startIfIdle(t.state, Date.now(), crypto.randomUUID(), this.pickAuto(t.state));
+    return { ...started, settingsChanged: true, error: undefined };
+  }
+
+  private replaceSeedTracks(tracks: Track[]): void {
+    const sql = this.ctx.storage.sql;
+    sql.exec("DELETE FROM seed_tracks");
+    for (const t of tracks) sql.exec("INSERT OR IGNORE INTO seed_tracks (track_id, track_json) VALUES (?, ?)", t.id, JSON.stringify(t));
+  }
+
+  /**
+   * What Auto-DJ would play next, or null (queue not empty, Auto-DJ off, nothing suitable).
+   * Seed playlist first, else the room's finished history. Avoids recent plays and the current track.
+   */
+  private pickAuto(state: RoomState | null = this.state): AutoPick | null {
+    if (!state || state.queue.length > 0 || !state.settings.autoDj) return null;
+    const sql = this.ctx.storage.sql;
+    const recent = (k: number): string => {
+      const ids = sql
+        .exec<{ id: string }>("SELECT json_extract(track_json, '$.id') AS id FROM plays ORDER BY ended_at DESC LIMIT ?", k)
+        .toArray()
+        .map((r) => r.id);
+      if (state.nowPlaying) ids.push(state.nowPlaying.track.id);
+      return JSON.stringify(ids);
+    };
+    const one = (query: string, ...args: (string | number)[]): Track | null => {
+      const row = sql.exec<{ track_json: string }>(query, ...args).toArray()[0];
+      return row ? (JSON.parse(row.track_json) as Track) : null;
+    };
+
+    const seedCount = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM seed_tracks").one().n;
+    if (seedCount > 0) {
+      const avoid = recent(Math.min(RECENT_MAX, Math.floor(seedCount / 2)));
+      const track =
+        one("SELECT track_json FROM seed_tracks WHERE track_id NOT IN (SELECT value FROM json_each(?)) ORDER BY RANDOM() LIMIT 1", avoid) ??
+        one("SELECT track_json FROM seed_tracks ORDER BY RANDOM() LIMIT 1");
+      if (track) return { track, from: "seed" };
+    }
+
+    const distinct = sql
+      .exec<{ n: number }>("SELECT COUNT(DISTINCT json_extract(track_json, '$.id')) AS n FROM plays WHERE ended_reason = 'finished'")
+      .one().n;
+    if (distinct < HISTORY_MIN_TRACKS) return null;
+    const avoid = recent(Math.min(RECENT_MAX, Math.floor(distinct / 2)));
+    const track = one(
+      `SELECT track_json FROM plays WHERE ended_reason = 'finished'
+         AND json_extract(track_json, '$.id') NOT IN (SELECT value FROM json_each(?)) ORDER BY RANDOM() LIMIT 1`,
+      avoid,
+    );
+    return track ? { track, from: "history" } : null;
   }
 
   /** Persist first, then broadcast, then (re)arm the alarm to match the new state. */

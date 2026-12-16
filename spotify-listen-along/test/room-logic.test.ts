@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseClientMsg, parseTrack } from "../shared/protocol";
-import type { Track, UserSummary } from "../shared/types";
+import { AUTO_DJ, type Track, type UserSummary } from "../shared/types";
 import {
   addTrack,
   advance,
@@ -8,7 +8,10 @@ import {
   MAX_QUEUE,
   ownerSkip,
   reconcileSkip,
+  setAutoDj,
   setLock,
+  setSeed,
+  startIfIdle,
   skipNeeded,
   skipState,
   unvoteSkip,
@@ -283,6 +286,73 @@ describe("owner controls", () => {
 describe("upgradeState", () => {
   it("fills in fields that Phase 1 rooms didn't save", () => {
     const old = { settings: { slug: "r", name: "R", ownerId: "o" }, queue: [], nowPlaying: null };
-    expect(upgradeState(old)).toEqual({ settings: { slug: "r", name: "R", ownerId: "o", queueLocked: false }, queue: [], nowPlaying: null, skipVotes: [] });
+    expect(upgradeState(old)).toEqual({
+      settings: { slug: "r", name: "R", ownerId: "o", queueLocked: false, autoDj: true, seed: null },
+      queue: [],
+      nowPlaying: null,
+      skipVotes: [],
+    });
+  });
+});
+
+describe("Auto-DJ", () => {
+  const pick = { track: track(50), from: "seed" as const };
+  const ended = (s: RoomState) => advance(s, trackEndsAt(s.nowPlaying)!, "pNext", pick);
+
+  it("plays the pick when the queue runs dry, queued by AUTO_DJ", () => {
+    const s = addTrack(fresh(), track(1), alice, 0, "i1", "p1").state;
+    const t = ended(s);
+    expect(t.ended?.endedReason).toBe("finished");
+    expect(t.state.nowPlaying).toMatchObject({ playId: "pNext", track: track(50), queuedBy: AUTO_DJ, autoDj: "seed" });
+  });
+
+  it("the queue always goes first", () => {
+    const t = ended(busyRoom());
+    expect(t.state.nowPlaying?.track.id).toBe(track(2).id);
+    expect(t.state.nowPlaying?.autoDj).toBeUndefined();
+  });
+
+  it("does nothing when off", () => {
+    const s = setAutoDj(addTrack(fresh(), track(1), alice, 0, "i1", "p1").state, owner.id, false).state;
+    expect(ended(s).state.nowPlaying).toBeNull();
+  });
+
+  it("is used by vote-skip, owner skip and someone leaving", () => {
+    const s = addTrack(fresh(), track(1), alice, 0, "i1", "p1").state;
+    expect(voteSkip(s, "alice", ["alice"], 5, "pV", pick).state.nowPlaying?.queuedBy).toEqual(AUTO_DJ);
+    expect(ownerSkip(s, owner.id, 5, "pO", pick).state.nowPlaying?.queuedBy).toEqual(AUTO_DJ);
+    const voted = voteSkip(s, "alice", ["alice", "bob", "carol", "dan"], 5, "x").state;
+    const v2 = voteSkip(voted, "bob", ["alice", "bob", "carol", "dan"], 6, "y").state;
+    expect(reconcileSkip(v2, ["alice", "bob", "carol"], 7, "pR", false, pick).state.nowPlaying?.autoDj).toBe("seed");
+  });
+
+  it("startIfIdle starts only an idle room with Auto-DJ on and a pick", () => {
+    expect(startIfIdle(fresh(), 1, "p", pick).state.nowPlaying?.track.id).toBe(track(50).id);
+    expect(startIfIdle(fresh(), 1, "p", null).nowPlayingChanged).toBe(false);
+    expect(startIfIdle(busyRoom(), 1, "p", pick).nowPlayingChanged).toBe(false);
+    expect(startIfIdle(setAutoDj(fresh(), owner.id, false).state, 1, "p", pick).nowPlayingChanged).toBe(false);
+  });
+
+  it("only the owner changes Auto-DJ and the seed", () => {
+    const seed = { uri: "spotify:playlist:" + "a".repeat(22), name: "Mix", image: null, trackCount: 3 };
+    expect(setAutoDj(fresh(), "alice", false).error?.code).toBe("forbidden");
+    expect(setSeed(fresh(), "alice", seed).error?.code).toBe("forbidden");
+    expect(setSeed(fresh(), owner.id, seed).state.settings.seed).toEqual(seed);
+    expect(setAutoDj(fresh(), owner.id, true).settingsChanged).toBeFalsy();
+  });
+});
+
+describe("parseClientMsg owner.seed", () => {
+  const seed = { uri: "spotify:playlist:" + "a".repeat(22), name: "Mix", image: null };
+  it("validates the playlist and tracks, deduping and dropping bad tracks", () => {
+    const msg = parseClientMsg(JSON.stringify({ type: "owner.seed", seed, tracks: [track(1), track(1), { ...track(2), uri: "nope" }, track(3)] }));
+    expect(msg).toEqual({ type: "owner.seed", seed, tracks: [track(1), track(3)] });
+    expect(parseClientMsg(JSON.stringify({ type: "owner.seed", seed: { ...seed, uri: "spotify:album:x" }, tracks: [track(1)] }))).toBeNull();
+    expect(parseClientMsg(JSON.stringify({ type: "owner.seed", seed, tracks: [] }))).toBeNull();
+  });
+  it("accepts a 500-track seed but keeps other messages small", () => {
+    const tracks = Array.from({ length: 500 }, (_, i) => ({ ...track(i + 1), albumArt: "https://i.scdn.co/image/" + "x".repeat(40) }));
+    expect((parseClientMsg(JSON.stringify({ type: "owner.seed", seed, tracks })) as { tracks: unknown[] }).tracks).toHaveLength(500);
+    expect(parseClientMsg(JSON.stringify({ type: "chat.send", text: "hi", pad: "x".repeat(20_000) }))).toBeNull();
   });
 });

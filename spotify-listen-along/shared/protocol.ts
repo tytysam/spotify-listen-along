@@ -1,7 +1,7 @@
 // WebSocket protocol between the client and a RoomDO. JSON messages with a `type` field.
 // Phase 3 added chat, reactions, skip votes and owner controls; Phase 4 adds history and Auto-DJ (see DESIGN.md).
 
-import { REACTION_EMOJI, type ChatMessage, type NowPlaying, type QueueItem, type Reaction, type ReactionEmoji, type RoomSettings, type SkipState, type Track, type UserSummary } from "./types";
+import { REACTION_EMOJI, type ChatMessage, type SeedInfo, type NowPlaying, type QueueItem, type Reaction, type ReactionEmoji, type RoomSettings, type SkipState, type Track, type UserSummary } from "./types";
 
 export type ClientMsg =
   | { type: "queue.add"; track: Track }
@@ -14,6 +14,9 @@ export type ClientMsg =
   | { type: "skip.unvote" }
   | { type: "owner.skip" }
   | { type: "owner.lock"; locked: boolean }
+  | { type: "owner.seed"; seed: Omit<SeedInfo, "trackCount">; tracks: Track[] }
+  | { type: "owner.unseed" }
+  | { type: "owner.autodj"; enabled: boolean }
   | { type: "ping"; t0: number };
 
 export type ServerMsg =
@@ -48,7 +51,14 @@ export type ErrorCode =
   | "queue_full"
   | "queue_locked"
   | "nothing_playing"
-  | "rate_limited";
+  | "rate_limited"
+  | "empty_seed";
+
+export const SEED_MAX_TRACKS = 500;
+const PLAYLIST_URI = /^spotify:playlist:[A-Za-z0-9]{22}$/;
+const MAX_FRAME = 10_000;
+/** owner.seed carries up to 500 tracks; every other message is tiny. */
+const MAX_SEED_FRAME = 600_000;
 
 export const CHAT_MAX_LENGTH = 500;
 
@@ -84,7 +94,7 @@ export function parseTrack(v: unknown): Track | null {
 
 /** Parses a raw WebSocket frame into a ClientMsg, or null if malformed. */
 export function parseClientMsg(raw: unknown): ClientMsg | null {
-  if (typeof raw !== "string" || raw.length > 10_000) return null;
+  if (typeof raw !== "string" || raw.length > MAX_SEED_FRAME) return null;
   let m: unknown;
   try {
     m = JSON.parse(raw);
@@ -93,6 +103,7 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
   }
   if (!m || typeof m !== "object") return null;
   const msg = m as Record<string, unknown>;
+  if (raw.length > MAX_FRAME && msg.type !== "owner.seed") return null;
   switch (msg.type) {
     case "queue.add": {
       const track = parseTrack(msg.track);
@@ -112,6 +123,26 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
     case "skip.unvote":
     case "owner.skip":
       return { type: msg.type };
+    case "owner.seed": {
+      const seed = msg.seed as Record<string, unknown> | null;
+      if (!seed || typeof seed !== "object" || !isStr(seed.uri) || !PLAYLIST_URI.test(seed.uri) || !isStr(seed.name)) return null;
+      const image = seed.image === null || (isStr(seed.image, 1000) && /^https:\/\//.test(seed.image)) ? (seed.image as string | null) : null;
+      if (!Array.isArray(msg.tracks) || msg.tracks.length === 0 || msg.tracks.length > SEED_MAX_TRACKS) return null;
+      const seen = new Set<string>();
+      const tracks: Track[] = [];
+      for (const raw of msg.tracks) {
+        const t = parseTrack(raw);
+        if (t && !seen.has(t.id)) {
+          seen.add(t.id);
+          tracks.push(t);
+        }
+      }
+      return tracks.length ? { type: "owner.seed", seed: { uri: seed.uri, name: seed.name, image }, tracks } : null;
+    }
+    case "owner.unseed":
+      return { type: "owner.unseed" };
+    case "owner.autodj":
+      return typeof msg.enabled === "boolean" ? { type: "owner.autodj", enabled: msg.enabled } : null;
     case "owner.lock":
       return typeof msg.locked === "boolean" ? { type: "owner.lock", locked: msg.locked } : null;
     case "ping":

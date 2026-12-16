@@ -32,6 +32,37 @@ export interface NowPlaying {
   startedAt: number;
   /** Set while the room is empty; playback is frozen at (pausedAt - startedAt). */
   pausedAt: number | null;
+  /** Set when Auto-DJ picked this track (queuedBy is then AUTO_DJ). */
+  autoDj?: AutoDjSource;
+}
+
+export type AutoDjSource = "seed" | "history";
+
+/** The "user" Auto-DJ tracks are queued by. */
+export const AUTO_DJ: UserSummary = { id: "auto-dj", name: "Auto-DJ", image: null };
+
+export interface SeedInfo {
+  uri: string; // spotify:playlist:<id>
+  name: string;
+  image: string | null;
+  trackCount: number;
+}
+
+/** A finished or skipped play, with reaction counts. */
+export interface HistoryPlay {
+  playId: string;
+  track: Track;
+  queuedBy: UserSummary;
+  startedAt: number;
+  endedAt: number;
+  endedReason: "finished" | "skipped";
+  reactions: { emoji: string; count: number }[];
+}
+
+export interface HistoryPage {
+  plays: HistoryPlay[];
+  /** Pass as `before` for the next (older) page; null when there's nothing older. */
+  nextBefore: number | null;
 }
 
 export interface RoomSettings {
@@ -40,6 +71,9 @@ export interface RoomSettings {
   ownerId: string;
   /** While true, only the owner can add tracks. */
   queueLocked: boolean;
+  /** Auto-DJ keeps the room playing when the queue runs dry. */
+  autoDj: boolean;
+  seed: SeedInfo | null;
 }
 
 export interface ChatMessage {
