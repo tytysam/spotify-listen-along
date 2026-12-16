@@ -1,0 +1,5 @@
+# Copy to .dev.vars (git-ignored). Same Spotify app as the spike.
+SPOTIFY_CLIENT_ID=
+SPOTIFY_CLIENT_SECRET=
+# 32 random bytes, base64: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+TOKEN_ENC_KEY=

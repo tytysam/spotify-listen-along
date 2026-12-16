@@ -1,0 +1,63 @@
+import type { ClientMsg } from "../../shared/protocol";
+import { useSession } from "../App";
+import { useRoom } from "../store";
+import { Avatar } from "./Avatar";
+
+export function Queue({ send }: { send: (msg: ClientMsg) => boolean }) {
+  const { user } = useSession();
+  const queue = useRoom((s) => s.queue);
+  const ownerId = useRoom((s) => s.settings?.ownerId);
+
+  return (
+    <section className="card">
+      <h2 className="card-title">Up next</h2>
+      {queue.length === 0 ? (
+        <p className="muted">The queue is empty. Search for a song above.</p>
+      ) : (
+        <ol className="queue">
+          {queue.map((item, i) => {
+            const mine = item.queuedBy.id === user?.id;
+            const voted = !!user && item.voters.includes(user.id);
+            const canRemove = mine || ownerId === user?.id;
+            return (
+              <li key={item.id} className="queue-item">
+                <span className="queue-pos muted">{i + 1}</span>
+                {item.track.albumArt ? <img className="queue-art" src={item.track.albumArt} alt="" /> : <span className="queue-art" />}
+                <span className="queue-text">
+                  <span className="queue-track">{item.track.name}</span>
+                  <span className="queue-artists muted">{item.track.artists.join(", ")}</span>
+                </span>
+                <span className="queue-by" title={`Queued by ${item.queuedBy.name}`}>
+                  <Avatar user={item.queuedBy} size={22} />
+                </span>
+                <span className="queue-votes">
+                  {mine ? (
+                    <span className="vote-count muted" title="Votes">
+                      ▲ {item.voters.length}
+                    </span>
+                  ) : (
+                    <button
+                      className={`btn btn-vote ${voted ? "is-voted" : ""}`}
+                      aria-pressed={voted}
+                      title={voted ? "Remove your vote" : "Vote this up"}
+                      onClick={() => send({ type: voted ? "queue.unvote" : "queue.vote", id: item.id })}
+                    >
+                      ▲ {item.voters.length}
+                    </button>
+                  )}
+                </span>
+                <span className="queue-remove">
+                  {canRemove && (
+                    <button className="btn btn-icon" title="Remove from queue" aria-label={`Remove ${item.track.name}`} onClick={() => send({ type: "queue.remove", id: item.id })}>
+                      ✕
+                    </button>
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}
