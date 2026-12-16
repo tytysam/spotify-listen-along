@@ -1,6 +1,6 @@
 # Listen Along v2 — design
 
-Status: **Phases 0–3 done and live on workers.dev** (Dec 2026). The current 2021 codebase is described in [README.md](README.md). Phase plans: [PHASE-1.md](PHASE-1.md) (done), [PHASE-2.md](PHASE-2.md) (done), [PHASE-3.md](PHASE-3.md) (done), [PHASE-4.md](PHASE-4.md) (built on `phase-4-history-autodj`, awaiting live check).
+Status: **Phases 0–4 done and live on workers.dev** (Dec 2026). The current 2021 codebase is described in [README.md](README.md). Phase plans: [PHASE-1.md](PHASE-1.md) (done), [PHASE-2.md](PHASE-2.md) (done), [PHASE-3.md](PHASE-3.md) (done), [PHASE-4.md](PHASE-4.md) (done).
 
 ## Product
 
@@ -163,5 +163,5 @@ What changes in the design:
 1. ✅ **Skeleton = v1 parity on Cloudflare.** Vite + Worker + Hono auth (D1 users and sessions, encrypted refresh tokens), creating and joining rooms, a RoomDO with queue, votes, remove, alarm-driven advance, pause/resume and presence, playback through Connect, and the brand styling. Includes RoomDO unit tests.
 2. ✅ **Web Playback SDK** player mode, clock-offset sync and drift correction.
 3. ✅ **Social and control**: chat, reactions, vote-to-skip, owner controls (skip, remove, lock).
-4. **History and Auto-DJ**: a room history view, export to a playlist, a seed playlist, and history shuffle.
+4. ✅ **History and Auto-DJ**: a room history view, export to a playlist, a seed playlist, and history shuffle.
 5. **Ship**: custom domain, production redirect URI, Spotify allowlist, polish.

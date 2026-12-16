@@ -8,7 +8,7 @@ import { NotFound } from "./routes/NotFound";
 import { Room } from "./routes/Room";
 
 /** undefined = still loading, null = logged out. */
-const SessionContext = createContext<{ user: UserSummary | null | undefined }>({ user: undefined });
+export const SessionContext = createContext<{ user: UserSummary | null | undefined }>({ user: undefined });
 export const useSession = () => useContext(SessionContext);
 
 function Shell() {
@@ -41,6 +41,10 @@ const router = createBrowserRouter([
     children: [
       { path: "/", element: <Home /> },
       { path: "/r/:slug", element: <Room /> },
+      // Dev-only style preview with fake data; the branch is dropped from production builds.
+      ...(import.meta.env.DEV
+        ? [{ path: "/dev/styles", lazy: async () => ({ Component: (await import("./dev/StylePreview")).StylePreview }) }]
+        : []),
       { path: "*", element: <NotFound /> },
     ],
   },

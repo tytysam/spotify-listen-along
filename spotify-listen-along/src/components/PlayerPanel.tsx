@@ -3,15 +3,17 @@ import type { PlaybackStatus, PlaybackTarget } from "../lib/playback-controller"
 import { describePlaybackError, getDevices, type Device } from "../lib/spotify";
 import type { PlayerMode } from "../lib/sync";
 import { usePlayback } from "../lib/usePlayback";
+import { Segmented } from "./ui/Segmented";
+import { Select } from "./ui/Select";
 import { getWebPlayer, type WebPlayer } from "../lib/web-player";
 import { useRoom } from "../store";
 
-type Mode = PlayerMode | "off";
+export type Mode = PlayerMode | "off";
 const MODE_KEY = "la.mode";
 const DEVICE_KEY = "la.deviceId";
 const isMobile = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 
-type WebState = { status: "idle" | "loading" } | { status: "ready"; player: WebPlayer } | { status: "unsupported" | "error"; message: string };
+export type WebState = { status: "idle" | "loading" } | { status: "ready"; player: WebPlayer } | { status: "unsupported" | "error"; message: string };
 
 /** Where this listener hears the room: this browser tab (Web Playback SDK), a Spotify Connect device, or nowhere. */
 export function PlayerPanel() {
@@ -72,25 +74,63 @@ export function PlayerPanel() {
 
   const { status, start, stop } = usePlayback(nowPlaying, clock, target, mode === "connect" && connectEngage);
 
+  return (
+    <PlayerPanelView
+      mode={mode}
+      onMode={setMode}
+      web={web}
+      devices={devices}
+      deviceId={deviceId}
+      onDevice={setDeviceId}
+      onRefreshDevices={() => void refreshDevices()}
+      deviceError={deviceError}
+      status={status}
+      onStart={() => {
+        if (mode === "connect") setConnectEngage(true);
+        start();
+      }}
+      onStop={() => {
+        if (mode === "connect") setConnectEngage(false);
+        stop();
+      }}
+    />
+  );
+}
+
+export interface PlayerPanelViewProps {
+  mode: Mode;
+  onMode: (m: Mode) => void;
+  web: WebState;
+  devices: Device[] | null;
+  deviceId: string | null;
+  onDevice: (id: string | null) => void;
+  onRefreshDevices: () => void;
+  deviceError: string | null;
+  status: PlaybackStatus;
+  /** Call from the click handler itself (browsers only unlock audio inside user gestures). */
+  onStart: () => void;
+  onStop: () => void;
+}
+
+/** Pure view of the Listen card (rendered with fake props on /dev/styles). */
+export function PlayerPanelView({ mode, onMode: setMode, web, devices, deviceId, onDevice: setDeviceId, onRefreshDevices: refreshDevices, deviceError, status, onStart, onStop }: PlayerPanelViewProps) {
   const webUnavailable = web.status === "unsupported";
   const selectedMissing = deviceId && devices && !devices.some((d) => d.id === deviceId);
 
   return (
     <section className="card">
       <h2 className="card-title">Listen</h2>
-      <div className="segmented" role="radiogroup" aria-label="Where to play">
-        {(
-          [
-            ["browser", "This browser"],
-            ["connect", "Spotify device"],
-            ["off", "Off"],
-          ] as const
-        ).map(([m, label]) => (
-          <button key={m} role="radio" aria-checked={mode === m} className={`seg ${mode === m ? "is-on" : ""}`} onClick={() => setMode(m)}>
-            {label}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        className="player-modes"
+        label="Where to play"
+        value={mode}
+        onChange={setMode}
+        options={[
+          { value: "browser", label: "This browser" },
+          { value: "connect", label: "Spotify device" },
+          { value: "off", label: "Off" },
+        ]}
+      />
 
       {mode === "browser" && (
         <div className="player-body">
@@ -105,41 +145,32 @@ export function PlayerPanel() {
               )}
             </>
           )}
-          {web.status === "ready" && <StatusControls status={status} start={start} stop={stop} startLabel="Start listening" />}
+          {web.status === "ready" && <StatusControls status={status} start={onStart} stop={onStop} startLabel="Start listening" />}
         </div>
       )}
 
       {mode === "connect" && (
         <div className="player-body">
           <div className="device-row">
-            <select className="input" value={deviceId ?? ""} onChange={(e) => setDeviceId(e.target.value || null)} aria-label="Spotify device">
-              <option value="">Choose a device…</option>
-              {devices?.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name} · {d.type.toLowerCase()}
-                </option>
-              ))}
-              {selectedMissing && <option value={deviceId}>Last used device (offline)</option>}
-            </select>
-            <button className="btn btn-ghost btn-sm" onClick={refreshDevices} title="Refresh devices" aria-label="Refresh devices">
+            <Select
+              className="device-select"
+              label="Spotify device"
+              placeholder="Choose a device…"
+              value={deviceId}
+              onChange={(id) => setDeviceId(id)}
+              options={[
+                ...(devices ?? []).map((d) => ({ value: d.id, label: d.name, hint: d.type.toLowerCase() })),
+                ...(selectedMissing && deviceId ? [{ value: deviceId, label: "Last used device", hint: "offline" }] : []),
+              ]}
+            />
+            <button className="btn btn-icon" onClick={refreshDevices} title="Refresh devices" aria-label="Refresh devices">
               ↻
             </button>
           </div>
           {devices?.length === 0 && <p className="muted small">No devices found. Open Spotify on your phone or computer, then refresh.</p>}
           {deviceError && <p className="small banner banner-error">{deviceError}</p>}
           {deviceId && (
-            <StatusControls
-              status={status}
-              start={() => {
-                setConnectEngage(true);
-                start();
-              }}
-              stop={() => {
-                setConnectEngage(false);
-                stop();
-              }}
-              startLabel="Play on this device"
-            />
+            <StatusControls status={status} start={onStart} stop={onStop} startLabel="Play on this device" />
           )}
         </div>
       )}

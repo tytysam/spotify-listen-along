@@ -1,6 +1,6 @@
 # Phase 4: history, playlist export, Auto-DJ
 
-**Status:** in progress on branch `phase-4-history-autodj`.
+**Status:** done. Merged to `main` and deployed to https://spotify-listen-along.tylercsamuelson.workers.dev (2026-12-16).
 
 **Goal:** a room never just goes quiet. When the queue runs dry, Auto-DJ keeps it going, and everything the room played can be looked back on and saved to Spotify.
 

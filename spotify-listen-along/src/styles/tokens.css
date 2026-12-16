@@ -1,0 +1,76 @@
+/* Design tokens. Everything else spaces, rounds, shadows and moves with these. */
+
+@font-face { font-family: "Recoleta"; src: url("/fonts/Recoleta-Regular.woff") format("woff"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Recoleta"; src: url("/fonts/Recoleta-Medium.woff") format("woff"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Recoleta"; src: url("/fonts/Recoleta-SemiBold.woff") format("woff"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Recoleta"; src: url("/fonts/Recoleta-Bold.woff") format("woff"); font-weight: 700; font-display: swap; }
+
+/* Registered so the album tint can animate between tracks. */
+@property --accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f6a800;
+}
+@property --fill {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+:root {
+  /* colour */
+  --light: #fdfbf5;
+  --dark: #202020;
+  --ink-2: #3a3833;
+  --muted: #6d6a63;
+  --line: #e7e2d4;
+  --line-soft: #f0ece1;
+  --card: #fffefa;
+  --spotify: #1ed760;
+  --spotify-ink: #0b3d1e;
+  --amber: #f6a800;
+  --accent: var(--amber);
+  --highlight: rgba(246, 168, 0, 0.18);
+  --error-bg: #fbe9e6;
+  --error-ink: #8a2a1c;
+  --ok-ink: #157a3c;
+  --warn-ink: #a36500;
+
+  /* space: 4 / 8 / 12 / 16 / 24 / 32 / 48 */
+  --s-1: 0.25rem;
+  --s-2: 0.5rem;
+  --s-3: 0.75rem;
+  --s-4: 1rem;
+  --s-5: 1.5rem;
+  --s-6: 2rem;
+  --s-7: 3rem;
+
+  /* shape */
+  --r-sm: 8px;
+  --r-md: 14px;
+  --r-lg: 22px;
+  --r-pill: 999px;
+
+  /* depth */
+  --shadow-sm: 0 1px 2px rgba(32, 32, 32, 0.06), 0 6px 20px rgba(32, 32, 32, 0.06);
+  --shadow-lift: 0 2px 4px rgba(32, 32, 32, 0.05), 0 15px 30px rgba(32, 32, 32, 0.14);
+  --shadow-pop: 0 12px 40px rgba(32, 32, 32, 0.16);
+  --glow: 0 0 0 4px color-mix(in oklab, var(--accent) 28%, transparent);
+
+  /* motion */
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-spring-soft: cubic-bezier(0.34, 1.34, 0.64, 1);
+  --ease-liquid: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-1: 120ms;
+  --dur-2: 220ms;
+  --dur-3: 420ms;
+
+  /* type */
+  --font-head: "Recoleta", Georgia, serif;
+  --font-body: "Montserrat Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  /* A second, longer and lopsided wave; layered with --wave so the surface never looks like a pattern. */
+  --wave-2: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 6' preserveAspectRatio='none'%3E%3Cpath d='M0 4 C5 4 8 0.6 14 0.8 S23 5 29 4.2 S36 2.4 40 4 V6 H0 Z'/%3E%3C/svg%3E");
+  /* A gentle wave, used as a mask for liquid surfaces (progress bar, skip fill). */
+  --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 6' preserveAspectRatio='none'%3E%3Cpath d='M0 3 Q6 0 12 3 T24 3 V6 H0 Z'/%3E%3C/svg%3E");
+}

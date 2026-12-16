@@ -1,0 +1,74 @@
+/* Keyframes, and the one place motion is turned down for people who ask for less. */
+
+@keyframes blob-morph {
+  0%   { border-radius: 42% 58% 63% 37% / 41% 44% 56% 59%; transform: translate(0, 0) rotate(0deg) scale(1); }
+  33%  { border-radius: 63% 37% 46% 54% / 55% 62% 38% 45%; transform: translate(6%, -4%) rotate(40deg) scale(1.06); }
+  66%  { border-radius: 38% 62% 35% 65% / 62% 38% 62% 38%; transform: translate(-4%, 6%) rotate(-20deg) scale(0.96); }
+  100% { border-radius: 55% 45% 58% 42% / 38% 58% 42% 62%; transform: translate(3%, 3%) rotate(25deg) scale(1.03); }
+}
+@keyframes breathe { 0%, 100% { opacity: 0.38; } 50% { opacity: 0.6; } }
+@keyframes art-reveal {
+  0%   { clip-path: circle(0% at 50% 50%); filter: saturate(1.4) blur(6px); transform: scale(1.04); }
+  60%  { filter: saturate(1.15) blur(0); }
+  100% { clip-path: circle(75% at 50% 50%); filter: none; transform: none; }
+}
+@keyframes rise-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes live-pulse {
+  0%   { box-shadow: 0 0 0 0 color-mix(in oklab, var(--spotify) 55%, transparent); }
+  70%  { box-shadow: 0 0 0 8px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+/* Layer 1 drifts forward (24px tiles), layer 2 drifts back (41px tiles), and both swell and settle,
+   anchored so their troughs always meet the body at 4.5px. */
+@keyframes wave-drift {
+  0%      { -webkit-mask-position: 0 0.5px, 0 1.5px, 0 4px;         mask-position: 0 0.5px, 0 1.5px, 0 4px;
+            -webkit-mask-size: 24px 4px, 41px 3px, 100% 100%;       mask-size: 24px 4px, 41px 3px, 100% 100%; }
+  33.33%  { -webkit-mask-position: 24px 2px, -13.67px 0.5px, 0 4px; mask-position: 24px 2px, -13.67px 0.5px, 0 4px;
+            -webkit-mask-size: 24px 2.5px, 41px 4px, 100% 100%;     mask-size: 24px 2.5px, 41px 4px, 100% 100%; }
+  66.67%  { -webkit-mask-position: 48px 0, -27.33px 2.5px, 0 4px;   mask-position: 48px 0, -27.33px 2.5px, 0 4px;
+            -webkit-mask-size: 24px 4.5px, 41px 2px, 100% 100%;     mask-size: 24px 4.5px, 41px 2px, 100% 100%; }
+  100%    { -webkit-mask-position: 72px 0.5px, -41px 1.5px, 0 4px;  mask-position: 72px 0.5px, -41px 1.5px, 0 4px;
+            -webkit-mask-size: 24px 4px, 41px 3px, 100% 100%;       mask-size: 24px 4px, 41px 3px, 100% 100%; }
+}
+@keyframes wave-drift-sm { from { -webkit-mask-position: 0 0, 0 4px; mask-position: 0 0, 0 4px; } to { -webkit-mask-position: 20px 0, 0 4px; mask-position: 20px 0, 0 4px; } }
+/* The bar's rounded front end breathes a little: a soft, liquid nose. */
+@keyframes nose-swell {
+  0%, 100% { border-radius: 0 9px 3px 0 / 0 75% 25% 0; }
+  45%      { border-radius: 0 11px 4px 0 / 0 82% 18% 0; }
+  75%      { border-radius: 0 8px 3px 0 / 0 68% 32% 0; }
+}
+/* Rests for most of a long cycle, then (last ~5%, about 1.5–2.5s) rises out of the front, arcs to
+   (--dx, --dy) and on, and squashes back into the bar. */
+@keyframes drop-hop {
+  0%, 95%  { transform: translate(-2px, 6px) scale(0.2); opacity: 0; }
+  95.6%    { transform: translate(calc(var(--dx) * 0.25), calc(var(--dy) * 0.5)) scale(0.85, 1.25); opacity: 1; }
+  97%      { transform: translate(calc(var(--dx) * 0.7), var(--dy)) scale(1); opacity: 1; }
+  98.4%    { transform: translate(var(--dx), calc(var(--dy) * 0.3)) scale(1.05, 0.95); opacity: 1; }
+  99.4%    { transform: translate(calc(var(--dx) * 1.1), 5px) scale(1.4, 0.5); opacity: 0.7; }
+  100%     { transform: translate(calc(var(--dx) * 1.1), 7px) scale(0.2); opacity: 0; }
+}
+@keyframes pill-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.6; transform: scale(0.97); } }
+@keyframes drip-open {
+  0%   { opacity: 0; transform: scaleY(0.6) scaleX(0.96); border-radius: 24px 24px 40px 40px; }
+  60%  { opacity: 1; }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes roll-up { from { transform: translateY(100%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes roll-down { from { transform: translateY(-100%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes pop-in { 0% { opacity: 0; transform: translateY(6px) scale(0.96); } 100% { opacity: 1; transform: none; } }
+@keyframes drop-in { 0% { transform: translateY(-14px) scale(0.4); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes tray-in { from { opacity: 0; transform: translateY(6px) scale(0.85); } to { opacity: 1; transform: none; } }
+@keyframes drip-in { from { opacity: 0; transform: scaleY(0.85); border-radius: 40px; } to { opacity: 1; transform: none; } }
+@keyframes float-up {
+  0%   { transform: translateY(0) scale(0.5); opacity: 0; }
+  12%  { transform: translateY(-16px) scale(1.15); opacity: 1; }
+  100% { transform: translateY(-190px) scale(0.95); opacity: 0; }
+}
+@keyframes sway { from { transform: translateX(-7px) rotate(-6deg); } to { transform: translateX(7px) rotate(6deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  /* Keep the one-shot reactions readable: show them briefly instead of flying. */
+  .float-emoji { animation: fade-only 1.6s ease-out forwards !important; }
+  @keyframes fade-only { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+}

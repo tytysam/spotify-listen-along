@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { ClientMsg } from "../../shared/protocol";
 import { REACTION_EMOJI, type Reaction } from "../../shared/types";
 import { useSession } from "../App";
+import { useAlbumAccent } from "../lib/album-color";
 import { useRoom } from "../store";
 import { Avatar } from "./Avatar";
 
@@ -18,6 +19,7 @@ export function NowPlaying({ send }: { send: (msg: ClientMsg) => boolean }) {
   const skip = useRoom((s) => s.skip);
   const seedName = useRoom((s) => s.settings?.seed?.name);
   const isOwner = useRoom((s) => !!user && s.settings?.ownerId === user.id);
+  const accent = useAlbumAccent(nowPlaying?.track.albumArt);
   const [, tick] = useState(0);
 
   useEffect(() => {
@@ -28,57 +30,101 @@ export function NowPlaying({ send }: { send: (msg: ClientMsg) => boolean }) {
 
   if (!nowPlaying) {
     return (
-      <section className="now-playing now-playing-idle">
-        <p className="muted">Nothing playing. Add a song to get things started.</p>
+      <section className="np np-idle">
+        <Glow />
+        <div>
+          <p className="np-idle-title">Nothing playing</p>
+          <p className="muted">Add a song to get things started.</p>
+        </div>
       </section>
     );
   }
 
-  const { track, queuedBy } = nowPlaying;
-  const position = Math.min(track.durationMs, (nowPlaying.pausedAt ?? clock()) - nowPlaying.startedAt);
-  const pct = (position / track.durationMs) * 100;
+  const { track, queuedBy, playId } = nowPlaying;
+  const paused = nowPlaying.pausedAt !== null;
+  const position = Math.max(0, Math.min(track.durationMs, (nowPlaying.pausedAt ?? clock()) - nowPlaying.startedAt));
   const iVoted = !!user && skip.votes.includes(user.id);
+  const style = (accent ? { "--accent": accent } : {}) as CSSProperties;
 
   return (
-    <section className="now-playing">
+    <section className={`np ${paused ? "is-paused" : ""}`} style={style} aria-label="Now playing">
+      <Glow />
       <FloatingReactions />
-      {track.albumArt ? <img className="np-art" src={track.albumArt} alt="" /> : <div className="np-art np-art-empty" />}
-      <div className="np-details">
-        <p className="eyebrow">Now playing</p>
+      <div className="np-art-wrap">
+        {track.albumArt ? (
+          <img key={playId} className="np-art is-new" src={track.albumArt} alt="" crossOrigin="anonymous" />
+        ) : (
+          <div key={playId} className="np-art is-new" />
+        )}
+      </div>
+      <div key={playId} className="np-details is-new">
+        <p className="eyebrow np-eyebrow">
+          <span className="np-live" aria-hidden />
+          {paused ? "Paused" : "Now playing"}
+        </p>
         <h2 className="np-track">{track.name}</h2>
         <p className="np-artists">{track.artists.join(", ")}</p>
         <p className="np-by">
           <Avatar user={queuedBy} size={22} />
           {nowPlaying.autoDj ? <>Auto-DJ · from {nowPlaying.autoDj === "seed" ? (seedName ?? "the seed playlist") : "room history"}</> : <>queued by {queuedBy.name}</>}
         </p>
-        <div className="np-progress" role="progressbar" aria-valuemin={0} aria-valuemax={track.durationMs} aria-valuenow={position}>
-          <div className="np-progress-bar" style={{ width: `${pct}%` }} />
-          <ReactionMarkers reactions={reactions} durationMs={track.durationMs} />
-        </div>
-        <p className="np-times muted small">
-          <span>{fmt(position)}</span>
-          <span>{fmt(track.durationMs)}</span>
-        </p>
-        <div className="np-actions">
-          <ReactionPicker send={send} />
-          <div className="skip-controls">
+        <div className="np-foot">
+          <div className="np-actions">
+            <ReactionPicker send={send} />
             <button
-              className={`btn btn-sm btn-skip ${iVoted ? "is-voted" : ""}`}
+              className={`btn btn-sm btn-outline btn-skip ${iVoted ? "is-voted" : ""}`}
+              style={{ "--fill": Math.min(1, skip.votes.length / Math.max(1, skip.needed)) } as CSSProperties}
               aria-pressed={iVoted}
               title={iVoted ? "Withdraw your skip vote" : "Vote to skip this track"}
               onClick={() => send({ type: iVoted ? "skip.unvote" : "skip.vote" })}
             >
-              ⏭ Skip · {skip.votes.length}/{skip.needed}
+              <span className="liquid" aria-hidden />
+              Skip · {skip.votes.length}/{skip.needed}
             </button>
             {isOwner && (
-              <button className="btn btn-sm btn-ghost-light" title="Skip now (owner)" onClick={() => send({ type: "owner.skip" })}>
+              <button className="btn btn-sm btn-ghost" title="Skip now (owner)" onClick={() => send({ type: "owner.skip" })}>
                 Skip now
               </button>
             )}
           </div>
+          <span className="np-times">
+            {fmt(position)} / {fmt(track.durationMs)}
+          </span>
         </div>
       </div>
+      <ProgressLiquid position={position} durationMs={track.durationMs} reactions={reactions} />
     </section>
+  );
+}
+
+/** Slowly morphing blobs behind the art, tinted by --accent. */
+function Glow() {
+  return (
+    <div className="np-glow" aria-hidden>
+      <span className="np-blob np-blob-1" />
+      <span className="np-blob np-blob-2" />
+      <span className="np-blob np-blob-3" />
+    </div>
+  );
+}
+
+/** The OG's progress line along the card's bottom edge, with a drifting liquid surface and reaction drops. */
+function ProgressLiquid({ position, durationMs, reactions }: { position: number; durationMs: number; reactions: Reaction[] }) {
+  const pct = (position / durationMs) * 100;
+  return (
+    <div className="np-progress" role="progressbar" aria-label="Track progress" aria-valuemin={0} aria-valuemax={durationMs} aria-valuenow={position} aria-valuetext={`${fmt(position)} of ${fmt(durationMs)}`}>
+      <div className="np-progress-fill" style={{ width: `${pct}%` }} />
+      <div className="np-progress-head" style={{ left: `${pct}%` }} aria-hidden>
+        {/* A few droplets on different cycles, so the hops shuffle instead of repeating. */}
+        <span className="np-head-drop" />
+        <span className="np-head-drop" />
+        <span className="np-head-drop" />
+        <span className="np-head-drop" />
+      </div>
+      {reactions.map((r) => (
+        <span key={r.id} className="np-marker" style={{ left: `${(r.offsetMs / durationMs) * 100}%` }} title={`${r.user.name} ${r.emoji}`} />
+      ))}
+    </div>
   );
 }
 
@@ -106,7 +152,7 @@ function ReactionPicker({ send }: { send: (msg: ClientMsg) => boolean }) {
   return (
     <div className="react-picker" ref={ref}>
       <button
-        className={`btn btn-sm btn-skip btn-react ${open ? "is-voted" : ""}`}
+        className="btn btn-sm btn-outline btn-react"
         aria-expanded={open}
         aria-haspopup="true"
         aria-label="React"
@@ -133,17 +179,6 @@ function ReactionPicker({ send }: { send: (msg: ClientMsg) => boolean }) {
   );
 }
 
-/** Small ticks on the progress bar where people reacted during this play. */
-function ReactionMarkers({ reactions, durationMs }: { reactions: Reaction[]; durationMs: number }) {
-  return (
-    <>
-      {reactions.map((r) => (
-        <span key={r.id} className="np-marker" style={{ left: `${(r.offsetMs / durationMs) * 100}%` }} title={`${r.user.name} ${r.emoji}`} />
-      ))}
-    </>
-  );
-}
-
 /** Emoji that float up over Now Playing as reactions arrive. */
 function FloatingReactions() {
   const floating = useRoom((s) => s.floating);
@@ -159,7 +194,7 @@ function FloatingReactions() {
           onAnimationEnd={() => dropFloating(r.id)}
           title={r.user.name}
         >
-          {r.emoji}
+          <span>{r.emoji}</span>
         </span>
       ))}
     </div>

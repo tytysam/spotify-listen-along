@@ -11,6 +11,7 @@ import { NowPlaying } from "../components/NowPlaying";
 import { People } from "../components/People";
 import { PlayerPanel } from "../components/PlayerPanel";
 import { Queue } from "../components/Queue";
+import { Segmented } from "../components/ui/Segmented";
 import { ApiError, getRoom, loginUrl } from "../lib/api";
 import { RoomSocket } from "../lib/room-socket";
 import { useRoom } from "../store";
@@ -85,14 +86,16 @@ function LiveRoom({ room }: { room: RoomSummary }) {
       <div className="room-grid">
         <div className="room-main">
           <AddToQueue send={send} />
-          <div className="segmented segmented-2 room-tabs" role="tablist" aria-label="Room view">
-            <button role="tab" aria-selected={tab === "queue"} className={`seg ${tab === "queue" ? "is-on" : ""}`} onClick={() => setTab("queue")}>
-              Up next
-            </button>
-            <button role="tab" aria-selected={tab === "history"} className={`seg ${tab === "history" ? "is-on" : ""}`} onClick={() => setTab("history")}>
-              History
-            </button>
-          </div>
+          <Segmented
+            className="room-tabs"
+            label="Room view"
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: "queue", label: "Up next" },
+              { value: "history", label: "History" },
+            ]}
+          />
           {tab === "queue" ? <Queue send={send} /> : <History slug={room.slug} send={send} />}
         </div>
         <aside className="room-side">
@@ -110,7 +113,7 @@ function CopyLink() {
   const [copied, setCopied] = useState(false);
   return (
     <button
-      className="btn btn-ghost btn-sm"
+      className="btn btn-outline btn-sm"
       onClick={async () => {
         await navigator.clipboard.writeText(location.href);
         setCopied(true);

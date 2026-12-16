@@ -6,6 +6,8 @@ import { getHistory } from "../lib/api";
 import { createPlaylistWith, SpotifyError } from "../lib/spotify";
 import { useRoom } from "../store";
 import { Avatar } from "./Avatar";
+import { Checkbox } from "./ui/Checkbox";
+import { Select } from "./ui/Select";
 
 const DAY_MS = 86_400_000;
 const EXPORT_MAX = 500;
@@ -21,11 +23,15 @@ const dayLabel = (at: number) => {
 };
 const time = (at: number) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
-/** Everything the room has played, newest first, with "save to Spotify". */
+export type ExportRange = "day" | "all";
+export type ExportFn = (range: ExportRange, leaveOutSkipped: boolean) => Promise<{ url: string; count: number }>;
+
+/** Everything the room has played, newest first, with "save to Spotify". Fetches; HistoryView renders. */
 export function History({ slug, send }: { slug: string; send: (msg: ClientMsg) => boolean }) {
   const { user } = useSession();
   // Reload the first page whenever a new track starts (the previous one just landed in history).
   const playId = useRoom((s) => s.nowPlaying?.playId ?? null);
+  const roomName = useRoom((s) => s.settings?.name ?? "Listen Along");
   const canQueue = useRoom((s) => !s.settings?.queueLocked || s.settings.ownerId === user?.id);
   const [plays, setPlays] = useState<HistoryPlay[] | null>(null);
   const [nextBefore, setNextBefore] = useState<number | null>(null);
@@ -61,12 +67,56 @@ export function History({ slug, send }: { slug: string; send: (msg: ClientMsg) =
     }
   }, [slug, nextBefore]);
 
+  const onExport: ExportFn = async (range, leaveOutSkipped) => {
+    const page = await getHistory(slug, { since: range === "day" ? Date.now() - DAY_MS : undefined, limit: EXPORT_MAX });
+    const seen = new Set<string>();
+    const uris = [...page.plays]
+      .reverse() // oldest first, the order they played
+      .filter((p) => !(leaveOutSkipped && p.endedReason === "skipped"))
+      .map((p) => p.track.uri)
+      .filter((u) => !seen.has(u) && !!seen.add(u));
+    if (uris.length === 0) throw new Error("Nothing to save in that range.");
+    const date = new Date().toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+    try {
+      return { url: await createPlaylistWith(`${roomName} · ${date}`, "Played together in Listen Along.", uris), count: uris.length };
+    } catch (e) {
+      if (e instanceof SpotifyError && e.status === 403) throw new Error("Spotify didn't allow creating a playlist. Log out and back in, then try again.");
+      throw e;
+    }
+  };
+
+  return (
+    <HistoryView
+      plays={plays}
+      error={error}
+      hasMore={nextBefore != null}
+      loadingMore={loadingMore}
+      onLoadMore={() => void loadMore()}
+      canQueue={canQueue}
+      onQueueAgain={(p) => send({ type: "queue.add", track: p.track })}
+      onExport={onExport}
+    />
+  );
+}
+
+export interface HistoryViewProps {
+  plays: HistoryPlay[] | null;
+  error: string | null;
+  hasMore: boolean;
+  loadingMore: boolean;
+  onLoadMore: () => void;
+  canQueue: boolean;
+  onQueueAgain: (p: HistoryPlay) => void;
+  onExport: ExportFn;
+}
+
+export function HistoryView({ plays, error, hasMore, loadingMore, onLoadMore, canQueue, onQueueAgain, onExport }: HistoryViewProps) {
   return (
     <section className="card">
       <div className="card-head">
         <h2 className="card-title">History</h2>
       </div>
-      {plays && plays.length > 0 && <ExportBar slug={slug} />}
+      {plays && plays.length > 0 && <ExportBar onExport={onExport} />}
       {error && <p className="banner banner-error small">{error}</p>}
       {plays === null && !error && <p className="muted">Loading…</p>}
       {plays?.length === 0 && <p className="muted">Nothing has finished playing yet. Songs show up here once they end.</p>}
@@ -101,7 +151,7 @@ export function History({ slug, send }: { slug: string; send: (msg: ClientMsg) =
                   </span>
                   <span>
                     {canQueue && (
-                      <button className="btn btn-icon" title="Queue again" aria-label={`Queue ${p.track.name} again`} onClick={() => send({ type: "queue.add", track: p.track })}>
+                      <button className="btn btn-icon" title="Queue again" aria-label={`Queue ${p.track.name} again`} onClick={() => onQueueAgain(p)}>
                         ↺
                       </button>
                     )}
@@ -112,8 +162,8 @@ export function History({ slug, send }: { slug: string; send: (msg: ClientMsg) =
           })}
         </ol>
       )}
-      {nextBefore != null && (
-        <button className="btn btn-sm btn-ghost history-more" onClick={() => void loadMore()} disabled={loadingMore}>
+      {hasMore && (
+        <button className="btn btn-sm btn-ghost history-more" onClick={onLoadMore} disabled={loadingMore}>
           {loadingMore ? "Loading…" : "Load older"}
         </button>
       )}
@@ -121,9 +171,8 @@ export function History({ slug, send }: { slug: string; send: (msg: ClientMsg) =
   );
 }
 
-function ExportBar({ slug }: { slug: string }) {
-  const roomName = useRoom((s) => s.settings?.name ?? "Listen Along");
-  const [range, setRange] = useState<"day" | "all">("day");
+function ExportBar({ onExport }: { onExport: ExportFn }) {
+  const [range, setRange] = useState<ExportRange>("day");
   const [skipSkipped, setSkipSkipped] = useState(true);
   const [state, setState] = useState<{ kind: "idle" } | { kind: "busy" } | { kind: "done"; url: string; count: number } | { kind: "error"; message: string }>({
     kind: "idle",
@@ -132,35 +181,28 @@ function ExportBar({ slug }: { slug: string }) {
   const run = async () => {
     setState({ kind: "busy" });
     try {
-      const page = await getHistory(slug, { since: range === "day" ? Date.now() - DAY_MS : undefined, limit: EXPORT_MAX });
-      const seen = new Set<string>();
-      const uris = [...page.plays]
-        .reverse() // oldest first, the order they played
-        .filter((p) => !(skipSkipped && p.endedReason === "skipped"))
-        .map((p) => p.track.uri)
-        .filter((u) => !seen.has(u) && !!seen.add(u));
-      if (uris.length === 0) return setState({ kind: "error", message: "Nothing to save in that range." });
-      const date = new Date().toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
-      const url = await createPlaylistWith(`${roomName} · ${date}`, "Played together in Listen Along.", uris);
-      setState({ kind: "done", url, count: uris.length });
+      setState({ kind: "done", ...(await onExport(range, skipSkipped)) });
     } catch (e) {
-      setState({
-        kind: "error",
-        message: e instanceof SpotifyError && e.status === 403 ? "Spotify didn't allow creating a playlist. Log out and back in, then try again." : e instanceof Error ? e.message : String(e),
-      });
+      setState({ kind: "error", message: e instanceof Error ? e.message : String(e) });
     }
   };
 
   return (
     <div className="export-bar">
       <span className="export-label">Save to Spotify</span>
-      <select className="input input-sm" value={range} onChange={(e) => setRange(e.target.value as "day" | "all")} aria-label="Which plays">
-        <option value="day">Last 24 hours</option>
-        <option value="all">Everything</option>
-      </select>
-      <label className="small export-check">
-        <input type="checkbox" checked={skipSkipped} onChange={(e) => setSkipSkipped(e.target.checked)} /> Leave out skipped
-      </label>
+      <Select
+        size="sm"
+        label="Which plays"
+        value={range}
+        onChange={setRange}
+        options={[
+          { value: "day", label: "Last 24 hours" },
+          { value: "all", label: "Everything" },
+        ]}
+      />
+      <Checkbox checked={skipSkipped} onChange={setSkipSkipped}>
+        Leave out skipped
+      </Checkbox>
       <button className="btn btn-sm btn-spotify" onClick={() => void run()} disabled={state.kind === "busy"}>
         {state.kind === "busy" ? "Saving…" : "Create playlist"}
       </button>
