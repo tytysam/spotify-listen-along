@@ -27,9 +27,12 @@ npm test            # Vitest in the Workers runtime: room logic, RoomDO (WebSock
 npm run typecheck   # tsc -b over the client, the worker and the tests
 ```
 
-Open **http://127.0.0.1:5173** (not `localhost`). To try it with two people locally, use a second browser profile logged in as another allowlisted account. Then:
-1. Pick a device under **Listen on**. Spotify must be open on that device.
-2. Create a room and share the invite link.
+Open **http://127.0.0.1:5173** (not `localhost`). To try it with two people locally, use a second browser profile logged in as another allowlisted account. Then create a room, share the invite link, and pick how to listen in the **Listen** panel:
+- **This browser** (desktop): click **Start listening**; the tab is the player. The panel shows the measured offset ("In sync · +0.2s").
+- **Spotify device**: pick a Connect device (Spotify must be open on it).
+- **Off**: just queue and vote.
+
+Drift rules live in `src/lib/sync.ts` (thresholds: 0.75s in browser, 2.5s for Connect).
 
 After changing `wrangler.jsonc`, run `npm run cf-typegen`.
 
@@ -58,7 +61,9 @@ Then add `https://<worker>.workers.dev/auth/callback` to the Spotify app's redir
 | `worker/auth.ts` | Spotify OAuth, encrypted refresh tokens, sessions, `/auth/token` |
 | `worker/rooms.ts` | `/api/me`, `/api/rooms`, the WebSocket hand-off (the Worker sets the user identity header) |
 | `src/lib/room-socket.ts` | WebSocket with reconnect + ping/pong clock offset |
-| `src/lib/usePlayback.ts` | Drives the chosen Spotify Connect device to the room's clock |
+| `src/lib/playback-controller.ts` | Keeps the listener's player locked to the room clock: start, drift loop, external pause, tab handoff |
+| `src/lib/sync.ts` | Pure drift rules + observation normalizing (unit-tested) |
+| `src/lib/web-player.ts` | Spotify Web Playback SDK wrapper (this tab as a device) |
 | `src/lib/spotify.ts` | Browser Spotify calls: in-memory token, search, devices, play/pause |
 
 ## Tooling notes

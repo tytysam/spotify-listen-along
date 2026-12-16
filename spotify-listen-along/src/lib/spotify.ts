@@ -3,6 +3,7 @@
 
 import type { Track } from "../../shared/types";
 import { loginUrl } from "./api";
+import type { ConnectStateLike } from "./sync";
 
 const API = "https://api.spotify.com/v1";
 
@@ -126,6 +127,11 @@ export async function playOnDevice(deviceId: string, uri: string, positionMs: nu
   });
 }
 
+/** Make `deviceId` the account's active player without starting playback (what the Phase 0 spike did before playing). */
+export async function transferPlayback(deviceId: string): Promise<void> {
+  await sp("/me/player", { method: "PUT", body: JSON.stringify({ device_ids: [deviceId], play: false }) });
+}
+
 export async function pauseDevice(deviceId: string): Promise<void> {
   try {
     await sp(`/me/player/pause?device_id=${encodeURIComponent(deviceId)}`, { method: "PUT" });
@@ -144,4 +150,18 @@ export function describePlaybackError(e: unknown): string {
     return e.message;
   }
   return e instanceof Error ? e.message : String(e);
+}
+
+export async function seekDevice(deviceId: string, positionMs: number): Promise<void> {
+  await sp(`/me/player/seek?position_ms=${Math.max(0, Math.round(positionMs))}&device_id=${encodeURIComponent(deviceId)}`, { method: "PUT" });
+}
+
+/** GET /me/player plus the request round trip (progress_ms was sampled roughly mid-flight). */
+export async function getPlaybackState(): Promise<{ state: ConnectStateLike | null; rttMs: number }> {
+  const t0 = performance.now();
+  const res = await sp("/me/player");
+  const rttMs = performance.now() - t0;
+  if (res.status === 204) return { state: null, rttMs };
+  const text = await res.text();
+  return { state: text ? (JSON.parse(text) as ConnectStateLike) : null, rttMs };
 }

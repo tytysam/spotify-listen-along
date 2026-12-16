@@ -1,6 +1,6 @@
 # Listen Along v2 — design
 
-Status: **Phases 0–1 done; v1 parity is live on workers.dev** (Dec 2026). The current 2021 codebase is described in [README.md](README.md). The Phase 1 plan is in [PHASE-1.md](PHASE-1.md).
+Status: **Phases 0–1 done; v1 parity is live on workers.dev** (Dec 2026). The current 2021 codebase is described in [README.md](README.md). Phase plans: [PHASE-1.md](PHASE-1.md) (done), [PHASE-2.md](PHASE-2.md) (built, awaiting live check).
 
 ## Product
 
