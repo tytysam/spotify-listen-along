@@ -16,6 +16,7 @@ export function NowPlaying({ send }: { send: (msg: ClientMsg) => boolean }) {
   const clock = useRoom((s) => s.clock);
   const reactions = useRoom((s) => s.reactions);
   const skip = useRoom((s) => s.skip);
+  const seedName = useRoom((s) => s.settings?.seed?.name);
   const isOwner = useRoom((s) => !!user && s.settings?.ownerId === user.id);
   const [, tick] = useState(0);
 
@@ -47,7 +48,8 @@ export function NowPlaying({ send }: { send: (msg: ClientMsg) => boolean }) {
         <h2 className="np-track">{track.name}</h2>
         <p className="np-artists">{track.artists.join(", ")}</p>
         <p className="np-by">
-          <Avatar user={queuedBy} size={22} /> queued by {queuedBy.name}
+          <Avatar user={queuedBy} size={22} />
+          {nowPlaying.autoDj ? <>Auto-DJ · from {nowPlaying.autoDj === "seed" ? (seedName ?? "the seed playlist") : "room history"}</> : <>queued by {queuedBy.name}</>}
         </p>
         <div className="np-progress" role="progressbar" aria-valuemin={0} aria-valuemax={track.durationMs} aria-valuenow={position}>
           <div className="np-progress-bar" style={{ width: `${pct}%` }} />

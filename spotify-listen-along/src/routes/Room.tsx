@@ -4,7 +4,9 @@ import type { ClientMsg } from "../../shared/protocol";
 import type { RoomSummary } from "../../shared/types";
 import { useSession } from "../App";
 import { AddToQueue } from "../components/AddToQueue";
+import { AutoDj } from "../components/AutoDj";
 import { Chat } from "../components/Chat";
+import { History } from "../components/History";
 import { NowPlaying } from "../components/NowPlaying";
 import { People } from "../components/People";
 import { PlayerPanel } from "../components/PlayerPanel";
@@ -47,6 +49,7 @@ export function Room() {
 function LiveRoom({ room }: { room: RoomSummary }) {
   const socketRef = useRef<RoomSocket | null>(null);
   const { status, error, apply, setStatus, setClock, clearError, reset } = useRoom();
+  const [tab, setTab] = useState<"queue" | "history">("queue");
 
   useEffect(() => {
     const socket = new RoomSocket(room.slug, apply, setStatus);
@@ -82,10 +85,19 @@ function LiveRoom({ room }: { room: RoomSummary }) {
       <div className="room-grid">
         <div className="room-main">
           <AddToQueue send={send} />
-          <Queue send={send} />
+          <div className="segmented segmented-2 room-tabs" role="tablist" aria-label="Room view">
+            <button role="tab" aria-selected={tab === "queue"} className={`seg ${tab === "queue" ? "is-on" : ""}`} onClick={() => setTab("queue")}>
+              Up next
+            </button>
+            <button role="tab" aria-selected={tab === "history"} className={`seg ${tab === "history" ? "is-on" : ""}`} onClick={() => setTab("history")}>
+              History
+            </button>
+          </div>
+          {tab === "queue" ? <Queue send={send} /> : <History slug={room.slug} send={send} />}
         </div>
         <aside className="room-side">
           <PlayerPanel />
+          <AutoDj send={send} />
           <People />
           <Chat send={send} />
         </aside>

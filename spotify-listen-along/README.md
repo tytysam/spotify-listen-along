@@ -56,15 +56,15 @@ Then add `https://<worker>.workers.dev/auth/callback` to the Spotify app's redir
 | Path | What |
 |---|---|
 | `shared/` | Types and the WebSocket protocol, used by both worker and client (including `parseTrack` / `parseClientMsg` validation) |
-| `worker/room-logic.ts` | Pure room state transitions: add, vote, remove, advance, pause, resume, vote-to-skip, owner skip, queue lock |
-| `worker/room-do.ts` | `RoomDO`: persistence, broadcasts, presence, alarm, chat, reactions, rate limits |
+| `worker/room-logic.ts` | Pure room state transitions: add, vote, remove, advance, pause, resume, vote-to-skip, owner skip, queue lock, Auto-DJ |
+| `worker/room-do.ts` | `RoomDO`: persistence, broadcasts, presence, alarm, chat, reactions, rate limits, Auto-DJ picks, history |
 | `worker/auth.ts` | Spotify OAuth, encrypted refresh tokens, sessions, `/auth/token` |
 | `worker/rooms.ts` | `/api/me`, `/api/rooms`, the WebSocket hand-off (the Worker sets the user identity header) |
 | `src/lib/room-socket.ts` | WebSocket with reconnect + ping/pong clock offset |
 | `src/lib/playback-controller.ts` | Keeps the listener's player locked to the room clock: start, drift loop, external pause, tab handoff |
 | `src/lib/sync.ts` | Pure drift rules + observation normalizing (unit-tested) |
 | `src/lib/web-player.ts` | Spotify Web Playback SDK wrapper (this tab as a device) |
-| `src/lib/spotify.ts` | Browser Spotify calls: in-memory token, search, devices, play/pause |
+| `src/lib/spotify.ts` | Browser Spotify calls: in-memory token, search, devices, play/pause, playlists (seed + export) |
 
 ## Tooling notes
 

@@ -180,7 +180,9 @@ select.input { padding-right: 2rem; }
 .btn-toggle { background: transparent; color: var(--dark); border-color: var(--line); }
 .btn-toggle:hover { border-color: var(--dark); }
 .btn-toggle.is-on { background: var(--dark); color: var(--light); border-color: var(--dark); }
-.locked-note { margin: 0; padding: 0.85rem 1.1rem; border-radius: 999px; background: var(--card); box-shadow: var(--shadow); color: var(--muted); }
+.icon-lock { flex: none; }
+.locked-badge { display: inline-flex; align-items: center; gap: 0.3rem; }
+.locked-note { display: flex; align-items: center; gap: 0.5rem; margin: 0; padding: 0.85rem 1.1rem; border-radius: 999px; background: var(--card); box-shadow: var(--shadow); color: var(--muted); }
 
 .chat { display: flex; flex-direction: column; }
 .chat-list { list-style: none; margin: 0 0 0.6rem; padding: 0; max-height: 340px; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; }
@@ -193,3 +195,45 @@ select.input { padding-right: 2rem; }
 .chat-text { margin: 0.1rem 0 0 calc(18px + 0.35rem); overflow-wrap: anywhere; white-space: pre-wrap; }
 .chat-form { display: flex; gap: 0.4rem; }
 .chat-form .input { padding: 0.45rem 0.75rem; }
+
+/* ---------- Phase 4: Auto-DJ, history, export ---------- */
+.avatar-dj { display: inline-flex; align-items: center; justify-content: center; background: var(--dark); color: var(--spotify); }
+.now-playing .avatar-dj { background: #333; }
+
+.segmented-2 { grid-template-columns: repeat(2, 1fr); }
+.room-tabs { max-width: 260px; margin: 1rem 0 0.75rem; }
+
+.seed { display: flex; align-items: center; gap: 0.65rem; }
+.seed-art { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; background: var(--line); flex: none; }
+.seed-text { display: flex; flex-direction: column; min-width: 0; text-align: left; }
+.seed-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.autodj-actions { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.65rem; margin-left: -0.6rem; }
+.seed-picker { margin-top: 0.75rem; display: grid; gap: 0.5rem; justify-items: start; }
+.seed-link { display: flex; gap: 0.4rem; width: 100%; }
+.seed-link .input { padding: 0.45rem 0.75rem; }
+.playlist-list { list-style: none; margin: 0; padding: 0; width: 100%; max-height: 280px; overflow-y: auto; overscroll-behavior: contain; }
+.playlist-row { display: flex; align-items: center; gap: 0.65rem; width: 100%; padding: 0.35rem; border: 0; border-radius: 8px; background: transparent; font: inherit; color: inherit; cursor: pointer; }
+.playlist-row:hover:not(:disabled) { background: var(--highlight); }
+.playlist-row:disabled { cursor: progress; opacity: 0.7; }
+.playlist-row:focus-visible { outline: 3px solid var(--highlight); }
+
+.history { list-style: none; margin: 0; padding: 0; }
+.history-day { font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0.9rem 0 0.2rem; }
+.history > li:first-child .history-day { margin-top: 0.2rem; }
+.history-item { display: grid; grid-template-columns: 3.6rem 44px minmax(0, 1fr) auto auto 2rem; align-items: center; gap: 0.6rem; padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
+.history-item.is-skipped .queue-art, .history-item.is-skipped .queue-track { opacity: 0.55; }
+.history-time { white-space: nowrap; }
+.history-reactions { display: flex; gap: 0.2rem; }
+.reaction-chip { display: inline-flex; align-items: center; gap: 0.1rem; padding: 0.05rem 0.35rem; border-radius: 999px; background: var(--light); border: 1px solid var(--line); font-size: 0.85rem; }
+.tag-inline { margin-left: 0.4rem; }
+.history-more { margin-top: 0.6rem; }
+@media (max-width: 560px) {
+  .history-item { grid-template-columns: 44px minmax(0, 1fr) auto 2rem; }
+  .history-time, .history-item > span:nth-child(5) { display: none; }
+}
+
+.export-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding: 0.6rem 0.75rem; margin-bottom: 0.5rem; border-radius: 10px; background: var(--light); border: 1px solid var(--line); }
+.export-label { font-weight: 600; font-size: 0.9rem; }
+.input-sm { width: auto; padding: 0.3rem 0.6rem; font-size: 0.88rem; }
+.export-check { display: inline-flex; align-items: center; gap: 0.3rem; }
+.export-result { flex-basis: 100%; margin: 0; }

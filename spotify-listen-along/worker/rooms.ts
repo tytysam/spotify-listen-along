@@ -79,6 +79,19 @@ api.get("/rooms/:slug", async (c) => {
   return c.json(toSummary(room));
 });
 
+/** The room's play history, newest first. `before`/`since` are ms timestamps; `limit` ≤ 500. */
+api.get("/rooms/:slug/history", async (c) => {
+  const room = await findRoom(c.env, c.req.param("slug"));
+  if (!room) return c.json({ error: "not_found" }, 404);
+  const num = (v: string | undefined) => (v && /^\d{1,15}$/.test(v) ? Number(v) : null);
+  const page = await c.env.ROOM.getByName(room.slug).getHistory({
+    before: num(c.req.query("before")),
+    since: num(c.req.query("since")),
+    limit: num(c.req.query("limit")) ?? 30,
+  });
+  return c.json(page);
+});
+
 api.get("/rooms/:slug/ws", async (c) => {
   if (c.req.header("Upgrade")?.toLowerCase() !== "websocket") return c.json({ error: "expected_websocket" }, 426);
   const room = await findRoom(c.env, c.req.param("slug"));

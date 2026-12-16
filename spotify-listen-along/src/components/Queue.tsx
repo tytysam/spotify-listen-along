@@ -2,6 +2,7 @@ import type { ClientMsg } from "../../shared/protocol";
 import { useSession } from "../App";
 import { useRoom } from "../store";
 import { Avatar } from "./Avatar";
+import { LockIcon } from "./icons/LockIcon";
 
 export function Queue({ send }: { send: (msg: ClientMsg) => boolean }) {
   const { user } = useSession();
@@ -21,10 +22,15 @@ export function Queue({ send }: { send: (msg: ClientMsg) => boolean }) {
             title={locked ? "Let everyone add tracks again" : "Only you can add tracks while locked"}
             onClick={() => send({ type: "owner.lock", locked: !locked })}
           >
-            {locked ? "🔒 Locked" : "🔓 Lock queue"}
+            <LockIcon open={!locked} />
+            {locked ? "Locked" : "Lock queue"}
           </button>
         ) : (
-          locked && <span className="muted small">🔒 Locked</span>
+          locked && (
+            <span className="muted small locked-badge">
+              <LockIcon /> Locked
+            </span>
+          )
         )}
       </div>
       {queue.length === 0 ? (

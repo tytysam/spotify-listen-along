@@ -1,6 +1,6 @@
 # Phase 3: chat, reactions, vote-to-skip, owner controls
 
-**Status:** in progress on branch `phase-3-social-controls`.
+**Status:** done. Merged to `main` and deployed to https://spotify-listen-along.tylercsamuelson.workers.dev (2026-12-16).
 
 **Goal:** the room feels social and stays fair. People can chat, react to the moment in a song, and skip a track together. The owner has the final say.
 

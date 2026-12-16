@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { ClientMsg } from "../../shared/protocol";
 import type { Track } from "../../shared/types";
 import { useSession } from "../App";
+import { LockIcon } from "./icons/LockIcon";
 import { getTrack, parseTrackRef, searchTracks } from "../lib/spotify";
 import { useRoom } from "../store";
 
@@ -11,7 +12,9 @@ export function AddToQueue({ send }: { send: (msg: ClientMsg) => boolean }) {
   if (locked) {
     return (
       <section className="add-to-queue">
-        <p className="locked-note">🔒 Queue locked by the owner. You can still vote on what's up next.</p>
+        <p className="locked-note">
+          <LockIcon size={16} /> Queue locked by the owner. You can still vote on what's up next.
+        </p>
       </section>
     );
   }

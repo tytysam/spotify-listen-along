@@ -2,10 +2,10 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import type { ClientMsg, ServerMsg } from "../shared/protocol";
-import type { Track, UserSummary } from "../shared/types";
+import { AUTO_DJ, type Track, type UserSummary } from "../shared/types";
 import { sha256Hex } from "../worker/crypto";
 import { TRACK_GAP_MS } from "../worker/room-logic";
-import { CHAT_KEEP, CHAT_ON_JOIN, USER_HEADER } from "../worker/room-do";
+import { CHAT_KEEP, CHAT_ON_JOIN, HISTORY_MIN_TRACKS, USER_HEADER } from "../worker/room-do";
 
 const alice: UserSummary = { id: "alice", name: "Alice", image: null };
 const bob: UserSummary = { id: "bob", name: "Bob", image: null };
@@ -427,5 +427,165 @@ describe("RoomDO: social + controls (Phase 3)", () => {
     await waitFor(() => stub.getState(), (s) => s?.queue.some((q) => q.track.id === track(6).id) === true);
     a.close();
     b.close();
+  });
+});
+
+describe("RoomDO: history + Auto-DJ (Phase 4)", () => {
+  const seedInfo = { uri: "spotify:playlist:" + "s".repeat(22), name: "Sunday Mix", image: null };
+
+  /** Writes finished (or skipped) plays straight into the room's history. */
+  async function addPlays(stub: DurableObjectStub, plays: { n: number; at: number; reason?: "finished" | "skipped"; reactions?: string[] }[]) {
+    await runInDurableObject(stub, (_i, state) => {
+      for (const p of plays) {
+        const playId = `hist-${p.n}-${p.at}`;
+        state.storage.sql.exec(
+          "INSERT INTO plays (play_id, track_json, queued_by, started_at, ended_at, ended_reason) VALUES (?, ?, ?, ?, ?, ?)",
+          playId,
+          JSON.stringify(track(p.n)),
+          JSON.stringify(alice),
+          p.at,
+          p.at + 1000,
+          p.reason ?? "finished",
+        );
+        for (const [i, e] of (p.reactions ?? []).entries()) {
+          state.storage.sql.exec(
+            "INSERT INTO reactions (id, play_id, user_json, emoji, offset_ms, at) VALUES (?, ?, ?, ?, ?, ?)",
+            `${playId}-r${i}`,
+            playId,
+            JSON.stringify(alice),
+            e,
+            100,
+            p.at,
+          );
+        }
+      }
+    });
+  }
+
+  it("a seed is stored, starts an idle room, and only the owner can set it", async () => {
+    const { stub } = await newRoom(alice.id);
+    const a = await TestSocket.open(stub, alice);
+    const b = await TestSocket.open(stub, bob);
+    await a.next("snapshot");
+    await b.next("snapshot");
+    b.send({ type: "owner.seed", seed: seedInfo, tracks: [track(1)] });
+    expect((await b.next("error")).code).toBe("forbidden");
+
+    a.send({ type: "owner.seed", seed: seedInfo, tracks: [track(1), track(2), track(3)] });
+    expect((await b.next("settings")).settings.seed).toEqual({ ...seedInfo, trackCount: 3 });
+    const np = (await b.next("nowPlaying")).nowPlaying!;
+    expect(np.queuedBy).toEqual(AUTO_DJ);
+    expect(np.autoDj).toBe("seed");
+    expect([1, 2, 3].map((n) => track(n).id)).toContain(np.track.id);
+
+    a.send({ type: "owner.unseed" });
+    expect((await b.next("settings", (m) => m.settings.seed === null)).settings.seed).toBeNull();
+    expect(await runInDurableObject(stub, (_i, st) => st.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM seed_tracks").one().n)).toBe(0);
+    a.close();
+    b.close();
+  });
+
+  it("picks from the seed when the queue runs dry, without repeating recent tracks", async () => {
+    const { stub } = await newRoom(alice.id);
+    const a = await TestSocket.open(stub, alice);
+    await a.next("snapshot");
+    a.send({ type: "owner.seed", seed: seedInfo, tracks: [1, 2, 3, 4].map((n) => track(n)) });
+    const ids = [(await a.next("nowPlaying")).nowPlaying!.track.id];
+    for (let i = 0; i < 8; i++) {
+      a.send({ type: "owner.skip" });
+      const np = (await a.next("nowPlaying")).nowPlaying!;
+      expect(np.autoDj).toBe("seed");
+      // 4 tracks: the current one and the last 2 plays are avoided.
+      expect(ids.slice(-2)).not.toContain(np.track.id);
+      ids.push(np.track.id);
+    }
+    a.close();
+  });
+
+  it("queued tracks go ahead of Auto-DJ, which picks up again afterwards", async () => {
+    const { stub } = await newRoom(alice.id);
+    const a = await TestSocket.open(stub, alice);
+    await a.next("snapshot");
+    a.send({ type: "owner.seed", seed: seedInfo, tracks: [track(1), track(2)] });
+    await a.next("nowPlaying");
+    a.send({ type: "queue.add", track: track(9) });
+    await a.next("queue", (m) => m.items.length === 1);
+    a.send({ type: "owner.skip" });
+    expect((await a.next("nowPlaying")).nowPlaying).toMatchObject({ track: track(9), queuedBy: alice });
+    a.send({ type: "owner.skip" });
+    expect((await a.next("nowPlaying")).nowPlaying?.autoDj).toBe("seed");
+    a.close();
+  });
+
+  it(`shuffles finished history (at least ${HISTORY_MIN_TRACKS} tracks) when there's no seed, never skipped ones`, async () => {
+    const { stub } = await newRoom(alice.id);
+    await addPlays(stub, [1, 2, 3, 4].map((n) => ({ n, at: n * 10_000 })));
+    await addPlays(stub, [{ n: 99, at: 50_000, reason: "skipped" }]);
+    const a = await TestSocket.open(stub, alice);
+    await a.next("snapshot");
+    // Only 4 distinct finished tracks: toggling Auto-DJ doesn't start anything.
+    a.send({ type: "owner.autodj", enabled: false });
+    a.send({ type: "owner.autodj", enabled: true });
+    await a.next("settings", (m) => m.settings.autoDj);
+    expect((await stub.getState())?.nowPlaying).toBeNull();
+
+    await addPlays(stub, [{ n: 5, at: 60_000 }]);
+    a.send({ type: "owner.autodj", enabled: false });
+    a.send({ type: "owner.autodj", enabled: true });
+    let np = (await a.next("nowPlaying")).nowPlaying!;
+    for (let i = 0; i < 6; i++) {
+      expect(np.autoDj).toBe("history");
+      expect(np.track.id).not.toBe(track(99).id);
+      a.send({ type: "owner.skip" });
+      np = (await a.next("nowPlaying")).nowPlaying!;
+    }
+    a.close();
+  });
+
+  it("stops when Auto-DJ is off", async () => {
+    const { stub } = await newRoom(alice.id);
+    const a = await TestSocket.open(stub, alice);
+    await a.next("snapshot");
+    a.send({ type: "owner.seed", seed: seedInfo, tracks: [track(1), track(2)] });
+    await a.next("nowPlaying");
+    a.send({ type: "owner.autodj", enabled: false });
+    await a.next("settings", (m) => !m.settings.autoDj);
+    a.send({ type: "owner.skip" });
+    expect((await a.next("nowPlaying")).nowPlaying).toBeNull();
+    a.close();
+  });
+
+  it("pages history newest first with reaction counts, and serves it over /api", async () => {
+    const { stub, slug } = await newRoom(alice.id);
+    await addPlays(
+      stub,
+      Array.from({ length: 35 }, (_, i) => ({ n: i + 1, at: (i + 1) * 1000, reactions: i === 34 ? ["🔥", "🔥", "😂"] : [] })),
+    );
+    const first = await stub.getHistory();
+    expect(first.plays).toHaveLength(30);
+    expect(first.plays[0]?.track.id).toBe(track(35).id);
+    expect(first.plays[0]?.reactions).toEqual([
+      { emoji: "🔥", count: 2 },
+      { emoji: "😂", count: 1 },
+    ]);
+    expect(first.nextBefore).toBe(6_000);
+    const second = await stub.getHistory({ before: first.nextBefore });
+    expect(second.plays.map((p) => p.startedAt)).toEqual([5000, 4000, 3000, 2000, 1000]);
+    expect(second.nextBefore).toBeNull();
+    expect((await stub.getHistory({ since: 33_000, limit: 500 })).plays).toHaveLength(3);
+
+    // Over HTTP, through the Worker (needs a room row in D1).
+    const now = Date.now();
+    const sid = `sid-${crypto.randomUUID()}`;
+    await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO users (id, display_name, image_url, refresh_token_enc, created_at, updated_at) VALUES (?, ?, ?, 'x', ?, ?)").bind(alice.id, alice.name, null, now, now),
+      env.DB.prepare("INSERT INTO sessions (id_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)").bind(await sha256Hex(sid), alice.id, now, now + 60_000),
+      env.DB.prepare("INSERT INTO rooms (slug, name, owner_id, created_at) VALUES (?, ?, ?, ?)").bind(slug, "Test room", alice.id, now),
+    ]);
+    const res = await exports.default.fetch(`http://app/api/rooms/${slug}/history?limit=2&before=10000`, { headers: { cookie: `la_session=${sid}` } });
+    expect(res.status).toBe(200);
+    const page = (await res.json()) as { plays: { startedAt: number }[]; nextBefore: number };
+    expect(page.plays.map((p) => p.startedAt)).toEqual([9000, 8000]);
+    expect(page.nextBefore).toBe(8000);
   });
 });
