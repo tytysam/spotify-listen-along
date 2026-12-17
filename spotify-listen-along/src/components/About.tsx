@@ -3,9 +3,7 @@ export function About() {
   return (
     <section className="about">
       <h2 className="about-title">
-        Music should
-        <br />
-        be shared.
+        Music should be shared.
       </h2>
       <p className="about-lede">
         Music connects. Over time, over distance. It can transcend death and bring disparate peoples together. Community within music has a
