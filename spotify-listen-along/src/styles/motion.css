@@ -66,7 +66,33 @@
 }
 @keyframes sway { from { transform: translateX(-7px) rotate(-6deg); } to { transform: translateX(7px) rotate(6deg); } }
 
+/* ---------- page transitions (Home <-> Room) ----------
+   Links and navigate() calls with viewTransition run the route change inside document.startViewTransition.
+   The heading and the rest of the page are captured separately: the old page fades out heading first,
+   then the new one fades in heading first, each step --vt-stagger apart. Everything else (header, footer)
+   stays put. */
+:root { --vt-dur: 400ms; --vt-stagger: 200ms; }
+.home, .room { view-transition-name: page-body; }
+.rooms > .section-title, .room-head { view-transition-name: page-title; }
+/* The header and footer are the same on both pages: show only the new root, no crossfade (which would blend them brighter). */
+::view-transition-old(root) { display: none; }
+::view-transition-new(root) { animation: none; }
+/* No morphing between the two pages' boxes: each group just takes the new page's size and place. */
+::view-transition-group(page-title), ::view-transition-group(page-body) { animation: none; }
+/* Draw each snapshot at the size it was captured, pinned top-left, instead of stretched to the group's width:
+   the two pages' boxes differ (.rooms caps at 640px), which otherwise scales the old text up or down. */
+::view-transition-old(page-title), ::view-transition-new(page-title),
+::view-transition-old(page-body), ::view-transition-new(page-body) { inline-size: auto; block-size: auto; }
+::view-transition-old(page-title), ::view-transition-old(page-body) { animation: vt-fade-out var(--vt-dur) var(--ease-liquid) both; }
+::view-transition-new(page-title), ::view-transition-new(page-body) { animation: vt-fade-in var(--vt-dur) var(--ease-liquid) both; }
+::view-transition-old(page-body) { animation-delay: var(--vt-stagger); }
+::view-transition-new(page-title) { animation-delay: var(--vt-stagger); }
+::view-transition-new(page-body) { animation-delay: calc(var(--vt-stagger) * 2); }
+@keyframes vt-fade-out { to { opacity: 0; } }
+@keyframes vt-fade-in { from { opacity: 0; } }
+
 @media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
   /* Keep the one-shot reactions readable: show them briefly instead of flying. */
   .float-emoji { animation: fade-only 1.6s ease-out forwards !important; }

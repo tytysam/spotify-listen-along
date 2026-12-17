@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useParams } from "react-router";
+import { useLocation, useParams } from "react-router";
 import type { ClientMsg } from "../../shared/protocol";
 import type { RoomSummary } from "../../shared/types";
 import { useSession } from "../App";
@@ -14,23 +14,26 @@ import { Queue } from "../components/Queue";
 import { Segmented } from "../components/ui/Segmented";
 import { ApiError, getRoom, loginUrl } from "../lib/api";
 import { RoomSocket } from "../lib/room-socket";
+import { useDelayedFlag } from "../lib/useDelayedFlag";
 import { useRoom } from "../store";
 import { NotFound } from "./NotFound";
 
 export function Room() {
   const { slug = "" } = useParams();
   const { user } = useSession();
-  const [room, setRoom] = useState<RoomSummary | null | "missing">(null);
+  // Home passes the room it linked to, so the title renders straight away (and the page transition can fade it in).
+  const passed = (useLocation().state as { room?: RoomSummary } | null)?.room;
+  const [room, setRoom] = useState<RoomSummary | null | "missing">(passed?.slug === slug ? passed : null);
 
   useEffect(() => {
     if (!user) return;
-    setRoom(null);
+    setRoom((current) => (current && current !== "missing" && current.slug === slug ? current : null));
     getRoom(slug)
       .then(setRoom)
       .catch((e) => setRoom(e instanceof ApiError && e.status === 404 ? "missing" : null));
   }, [slug, user]);
 
-  if (user === undefined) return <p className="muted">Loading…</p>;
+  if (user === undefined) return <RoomPlaceholder text="Loading…" />;
   if (user === null) {
     return (
       <section className="empty-state">
@@ -43,7 +46,7 @@ export function Room() {
     );
   }
   if (room === "missing") return <NotFound what="room" />;
-  if (!room) return <p className="muted">Finding the room…</p>;
+  if (!room) return <RoomPlaceholder text="Finding the room…" />;
   return <LiveRoom room={room} />;
 }
 
@@ -71,13 +74,14 @@ function LiveRoom({ room }: { room: RoomSummary }) {
   }, [error, clearError]);
 
   const send = (msg: ClientMsg) => socketRef.current?.send(msg) ?? false;
+  const showStatus = useDelayedFlag(status !== "open");
 
   return (
     <div className="room">
       <div className="room-head">
         <h1 className="section-title">{room.name}</h1>
         <CopyLink />
-        {status !== "open" && <span className="status-pill">{status === "connecting" ? "Connecting…" : "Reconnecting…"}</span>}
+        {showStatus && <span className="status-pill">{status === "connecting" ? "Connecting…" : "Reconnecting…"}</span>}
       </div>
       {error && <p className="banner banner-error">{error.message}</p>}
 
@@ -104,6 +108,21 @@ function LiveRoom({ room }: { room: RoomSummary }) {
           <People />
           <Chat send={send} />
         </aside>
+      </div>
+    </div>
+  );
+}
+
+/** Sits where the room title will be, on the title's baseline, so nothing shifts when it loads. */
+function RoomPlaceholder({ text }: { text: string }) {
+  // Hidden for the first half second, so fast loads don't flash it.
+  const visible = useDelayedFlag(true);
+  return (
+    <div className="room">
+      <div className="room-head">
+        <p className="room-placeholder">
+          {visible && <span className="muted">{text}</span>}
+        </p>
       </div>
     </div>
   );
