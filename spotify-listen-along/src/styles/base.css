@@ -42,4 +42,3 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 .about { margin-top: var(--s-7); padding-top: var(--s-6); border-top: 1px solid var(--line); max-width: 640px; }
 .about-title { font-family: var(--font-head); font-weight: 500; font-size: 2.2rem; line-height: 1.1; margin: 0 0 var(--s-4); }
-.about-lede { font-size: 1.1rem; }
