@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { UserSummary } from "../../shared/types";
 import { logout } from "../lib/api";
+import { useDismiss } from "../lib/useDismiss";
 import { Avatar } from "./Avatar";
 
 /**
@@ -10,36 +11,18 @@ import { Avatar } from "./Avatar";
  */
 export function UserMenu({ user }: { user: UserSummary }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    return () => document.removeEventListener("pointerdown", onPointerDown);
-  }, [open]);
+  const dismiss = useDismiss(open, () => setOpen(false), triggerRef);
 
   const isMouse = (e: { nativeEvent: Event }) => (e.nativeEvent as PointerEvent).pointerType === "mouse";
 
   return (
     <div
-      ref={ref}
+      {...dismiss}
       className={`user-menu ${open ? "is-open" : ""}`}
       onPointerEnter={(e) => e.pointerType === "mouse" && setOpen(true)}
       onPointerLeave={(e) => e.pointerType === "mouse" && setOpen(false)}
-      onBlur={(e) => {
-        if (!ref.current?.contains(e.relatedTarget as Node | null)) setOpen(false);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && open) {
-          setOpen(false);
-          triggerRef.current?.focus();
-        }
-      }}
     >
       <span className="user-menu-blob" aria-hidden />
       <button

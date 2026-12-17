@@ -5,5 +5,5 @@
     "lib": ["ES2023"],
     "types": ["@cloudflare/vitest-plugin/types"]
   },
-  "include": ["./**/*.ts", "../worker", "../shared", "../src/lib/sync.ts"]
+  "include": ["./**/*.ts", "../worker", "../shared", "../src/lib/sync.ts", "../src/lib/visualizer/settings.ts", "../src/lib/visualizer/sim.ts", "../src/lib/visualizer/colors.ts"]
 }

@@ -16,6 +16,7 @@ import { Queue } from "../components/Queue";
 import { Checkbox } from "../components/ui/Checkbox";
 import { RollingNumber } from "../components/ui/RollingNumber";
 import { Segmented } from "../components/ui/Segmented";
+import { Slider } from "../components/ui/Slider";
 import { Select } from "../components/ui/Select";
 import { Switch } from "../components/ui/Switch";
 import type { PlaybackStatus } from "../lib/playback-controller";
@@ -214,6 +215,7 @@ function Primitives() {
   const [checked, setChecked] = useState(true);
   const [on, setOn] = useState(true);
   const [seg, setSeg] = useState<"browser" | "connect" | "off">("browser");
+  const [slide, setSlide] = useState(0.4);
   const [range, setRange] = useState<"day" | "week" | "all">("day");
   const [device, setDevice] = useState<string | null>(null);
   const [count, setCount] = useState(3);
@@ -298,6 +300,10 @@ function Primitives() {
             { value: "off", label: "Off" },
           ]}
         />
+      </div>
+      <div className="preview-stack" style={{ maxWidth: 320, marginTop: "var(--s-4)" }}>
+        <Slider label="Speed" value={slide} onChange={setSlide} />
+        <Slider label="Blobs" value={Math.round(3 + slide * 9)} min={3} max={12} step={1} format={String} onChange={(v) => setSlide((v - 3) / 9)} />
       </div>
     </section>
   );
