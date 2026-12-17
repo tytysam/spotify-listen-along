@@ -14,6 +14,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* ---------- header / footer ---------- */
+.goo-filters { position: absolute; width: 0; height: 0; }
 .header { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); max-width: 1080px; margin: 0 auto; padding: var(--s-5) var(--s-4) var(--s-4); }
 .wordmark { display: block; border-radius: var(--r-sm); }
 .wordmark img { height: 40px; width: auto; }
@@ -21,15 +22,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .header-right { display: flex; align-items: center; gap: var(--s-2); }
 
 /* ---------- user menu: the profile pill, with Log out inside ----------
-   .user-menu-blob is a transparent canvas behind the trigger, run through a "goo" SVG filter (defined in UserMenu.tsx)
+   .user-menu-blob is a transparent canvas behind the trigger, run through the goo-menu SVG filter (ui/GooFilters.tsx)
    that melts nearby shapes together. ::before is the pill (or, on narrow screens, the round badge); ::after is a
    droplet hidden behind it. Opening, the droplet drops out, joined to the pill by a liquid neck, then spreads into
    a second pill holding Log out. Closing runs the other way round. */
 .user-menu { --pill-h: 38px; --pill-r: 19px; --drop-h: 44px; --drop-gap: 6px; position: relative; z-index: 20; }
-.user-menu-goo-defs { position: absolute; width: 0; height: 0; }
 .user-menu-blob {
   position: absolute; z-index: -1; top: 0; left: 0; right: 0; height: calc(var(--pill-h) + var(--drop-gap) + var(--drop-h)); pointer-events: none;
-  filter: url(#user-menu-goo) drop-shadow(0 1px 2px rgba(32, 32, 32, 0.07)) drop-shadow(0 6px 14px rgba(32, 32, 32, 0.08));
+  filter: url(#goo-menu) drop-shadow(0 1px 2px rgba(32, 32, 32, 0.07)) drop-shadow(0 6px 14px rgba(32, 32, 32, 0.08));
 }
 .user-menu-blob::before, .user-menu-blob::after { content: ""; position: absolute; top: 0; height: var(--pill-h); border-radius: var(--pill-r); background: var(--card); }
 .user-menu-blob::before { left: 0; right: 0; }

@@ -6,7 +6,7 @@ import { Avatar } from "./Avatar";
 /**
  * The profile pill, with "Log out" tucked inside it. Hovering with a mouse (or clicking/tapping the pill, or Enter on it)
  * opens it. CSS picks the animation: the pill stretches down on desktop; on narrow screens a droplet falls out of the
- * round badge and spreads into a pill, joined to it by a liquid neck (the SVG goo filter below).
+ * round badge and spreads into a pill, joined to it by a liquid neck (the goo-menu filter in ui/GooFilters.tsx).
  */
 export function UserMenu({ user }: { user: UserSummary }) {
   const [open, setOpen] = useState(false);
@@ -41,14 +41,6 @@ export function UserMenu({ user }: { user: UserSummary }) {
         }
       }}
     >
-      {/* The goo filter for the narrow-screen version: blur the shapes together, then sharpen the alpha back up. */}
-      <svg className="user-menu-goo-defs" aria-hidden focusable="false">
-        <filter id="user-menu-goo" x="-25%" y="-25%" width="150%" height="150%" colorInterpolationFilters="sRGB">
-          <feGaussianBlur in="SourceGraphic" stdDeviation="6" result="blur" />
-          <feColorMatrix in="blur" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -8" result="goo" />
-          <feComposite in="SourceGraphic" in2="goo" operator="atop" />
-        </filter>
-      </svg>
       <span className="user-menu-blob" aria-hidden />
       <button
         ref={triggerRef}
