@@ -3,6 +3,7 @@ import { createBrowserRouter, Outlet, RouterProvider } from "react-router";
 import type { UserSummary } from "../shared/types";
 import { Header } from "./components/Header";
 import { GooFilters } from "./components/ui/GooFilters";
+import { Visualizer } from "./components/Visualizer";
 import { getMe } from "./lib/api";
 import { Home } from "./routes/Home";
 import { NotFound } from "./routes/NotFound";
@@ -23,6 +24,7 @@ function Shell() {
   return (
     <SessionContext.Provider value={{ user }}>
       <GooFilters />
+      <Visualizer />
       <Header />
       <main className="page">
         <Outlet />

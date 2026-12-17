@@ -64,6 +64,8 @@
   12%  { transform: translateY(-16px) scale(1.15); opacity: 1; }
   100% { transform: translateY(-190px) scale(0.95); opacity: 0; }
 }
+/* Equalizer badge bars (.eq in base.css). */
+@keyframes eq-bob { from { height: 4px; } to { height: 14px; } }
 @keyframes sway { from { transform: translateX(-7px) rotate(-6deg); } to { transform: translateX(7px) rotate(6deg); } }
 
 /* ---------- page transitions (Home <-> Room) ----------
