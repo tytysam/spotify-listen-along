@@ -1,7 +1,7 @@
 # Listen Along v2 (`spotify-listen-along`)
 
 Private listening rooms for a small circle of friends: a shared, vote-sorted Spotify queue, played in sync on everyone's device.
-Design: [`../DESIGN.md`](../DESIGN.md) · current phase: [`../PHASE-1.md`](../PHASE-1.md).
+Design: [`../DESIGN.md`](../DESIGN.md) · phase plans (all done): [`../PHASE-1.md`](../PHASE-1.md) – [`../PHASE-4.md`](../PHASE-4.md).
 
 **Stack:**
 - **One Cloudflare Worker** (Hono) that serves a Vite + React 19 SPA and the `/auth/*` and `/api/*` routes.
@@ -10,7 +10,7 @@ Design: [`../DESIGN.md`](../DESIGN.md) · current phase: [`../PHASE-1.md`](../PH
 
 ## Setup
 
-1. **Spotify app.** Use the same app as the Phase 0 spike, with a Premium account.
+1. **Spotify app.** Create one in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and log in with a Premium account.
    - Redirect URI: `http://127.0.0.1:5173/auth/callback`. Use `127.0.0.1`, not `localhost`.
    - Every friend who joins must be added under the app's *User Management*.
 2. **Secrets.** Run `cp .dev.vars.example .dev.vars`, then fill in:

@@ -1,6 +1,6 @@
 # Listen Along v2 — design
 
-Status: **Phases 0–4 done and live on workers.dev** (Dec 2026). The current 2021 codebase is described in [README.md](README.md). Phase plans: [PHASE-1.md](PHASE-1.md) (done), [PHASE-2.md](PHASE-2.md) (done), [PHASE-3.md](PHASE-3.md) (done), [PHASE-4.md](PHASE-4.md) (done).
+Status: **Phases 0–4 done and live on workers.dev** (Dec 2026). The original 2021 version lives in `listen-along-app-next/`. Phase plans: [PHASE-1.md](PHASE-1.md) (done), [PHASE-2.md](PHASE-2.md) (done), [PHASE-3.md](PHASE-3.md) (done), [PHASE-4.md](PHASE-4.md) (done).
 
 ## Product
 
