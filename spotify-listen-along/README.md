@@ -1,7 +1,6 @@
 # Listen Along v2 (`spotify-listen-along`)
 
 Private listening rooms for a small circle of friends: a shared, vote-sorted Spotify queue, played in sync on everyone's device.
-Design: [`../DESIGN.md`](../DESIGN.md) · phase plans (all done): [`../PHASE-1.md`](../PHASE-1.md) – [`../PHASE-4.md`](../PHASE-4.md).
 
 **Stack:**
 - **One Cloudflare Worker** (Hono) that serves a Vite + React 19 SPA and the `/auth/*` and `/api/*` routes.

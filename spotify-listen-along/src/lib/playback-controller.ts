@@ -169,7 +169,7 @@ export class PlaybackController {
 
   /**
    * Plays the room's track on the target at the room's position (computed at send time).
-   * Browser mode transfers playback to the SDK device first, as the Phase 0 spike did; a fresh SDK
+   * Browser mode transfers playback to the SDK device first; a fresh SDK
    * device can also 404 for a moment before Spotify registers it, so 404s get one transfer + retry.
    */
   private async playOn(t: PlaybackTarget, np: NowPlaying, transferFirst: boolean): Promise<void> {

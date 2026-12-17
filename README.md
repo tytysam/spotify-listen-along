@@ -51,8 +51,6 @@ RoomDO SQLite: everything inside a room (queue, votes, now playing, history, cha
 | Path | What |
 |---|---|
 | [`spotify-listen-along/`](spotify-listen-along/) | The app. Its [README](spotify-listen-along/README.md) covers setup, local development, tests and deploys. |
-| [`DESIGN.md`](DESIGN.md) | Product and architecture decisions. |
-| `PHASE-1.md` – `PHASE-4.md` | The build plans for each phase, all done. |
 | `listen-along-app-next/` | The original 2021 version (Next.js, Express, Socket.io), kept for reference. |
 
 ## Quick start

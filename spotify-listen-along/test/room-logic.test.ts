@@ -284,7 +284,7 @@ describe("owner controls", () => {
 });
 
 describe("upgradeState", () => {
-  it("fills in fields that Phase 1 rooms didn't save", () => {
+  it("fills in fields that rooms didn't save", () => {
     const old = { settings: { slug: "r", name: "R", ownerId: "o" }, queue: [], nowPlaying: null };
     expect(upgradeState(old)).toEqual({
       settings: { slug: "r", name: "R", ownerId: "o", queueLocked: false, autoDj: true, seed: null },

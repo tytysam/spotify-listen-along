@@ -296,7 +296,7 @@ describe("Worker routes", () => {
   });
 });
 
-describe("RoomDO: social + controls (Phase 3)", () => {
+describe("RoomDO: social + controls", () => {
   const carol: UserSummary = { id: "carol", name: "Carol", image: null };
 
   async function playing(ownerId = alice.id) {
@@ -430,7 +430,7 @@ describe("RoomDO: social + controls (Phase 3)", () => {
   });
 });
 
-describe("RoomDO: history + Auto-DJ (Phase 4)", () => {
+describe("RoomDO: history + Auto-DJ", () => {
   const seedInfo = { uri: "spotify:playlist:" + "s".repeat(22), name: "Sunday Mix", image: null };
 
   /** Writes finished (or skipped) plays straight into the room's history. */
