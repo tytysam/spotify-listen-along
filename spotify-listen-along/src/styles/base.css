@@ -19,9 +19,71 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .wordmark img { height: 40px; width: auto; }
 @media (min-width: 620px) { .wordmark img { height: 52px; } }
 .header-right { display: flex; align-items: center; gap: var(--s-2); }
-.header-user { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-3) var(--s-1) var(--s-1); border-radius: var(--r-pill); background: var(--card); box-shadow: var(--shadow-sm); }
-.header-name { font-weight: 600; font-size: 0.9rem; }
-@media (max-width: 520px) { .header-name { display: none; } .header-user { padding-right: var(--s-1); } }
+
+/* ---------- user menu: the profile pill, with Log out inside ----------
+   .user-menu-blob is a transparent canvas behind the trigger, run through a "goo" SVG filter (defined in UserMenu.tsx)
+   that melts nearby shapes together. ::before is the pill (or, on narrow screens, the round badge); ::after is a
+   droplet hidden behind it. Opening, the droplet drops out, joined to the pill by a liquid neck, then spreads into
+   a second pill holding Log out. Closing runs the other way round. */
+.user-menu { --pill-h: 38px; --pill-r: 19px; --drop-h: 44px; --drop-gap: 6px; position: relative; z-index: 20; }
+.user-menu-goo-defs { position: absolute; width: 0; height: 0; }
+.user-menu-blob {
+  position: absolute; z-index: -1; top: 0; left: 0; right: 0; height: calc(var(--pill-h) + var(--drop-gap) + var(--drop-h)); pointer-events: none;
+  filter: url(#user-menu-goo) drop-shadow(0 1px 2px rgba(32, 32, 32, 0.07)) drop-shadow(0 6px 14px rgba(32, 32, 32, 0.08));
+}
+.user-menu-blob::before, .user-menu-blob::after { content: ""; position: absolute; top: 0; height: var(--pill-h); border-radius: var(--pill-r); background: var(--card); }
+.user-menu-blob::before { left: 0; right: 0; }
+/* Desktop: the droplet starts as a circle at the pill's center and spreads out evenly to the pill's full width. */
+.user-menu-blob::after {
+  left: 50%; width: var(--pill-h); transform: translateX(-50%);
+  transition:
+    width 280ms var(--ease-liquid), border-radius 280ms var(--ease-liquid),
+    top 360ms var(--ease-liquid) 140ms, height 360ms var(--ease-liquid) 140ms;
+}
+.user-menu.is-open .user-menu-blob::after {
+  top: calc(var(--pill-h) + var(--drop-gap)); width: 100%; height: var(--drop-h); border-radius: calc(var(--drop-h) / 2);
+  transition:
+    top 420ms var(--ease-spring-soft), height 420ms var(--ease-spring-soft),
+    width 520ms var(--ease-spring) 170ms, border-radius 520ms var(--ease-spring) 170ms;
+}
+.user-menu-trigger {
+  display: flex; align-items: center; gap: var(--s-2); min-width: 7.5rem; height: var(--pill-h);
+  padding: 0 var(--s-3) 0 var(--s-1); border: 0; border-radius: var(--pill-r); background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.user-menu-trigger:focus-visible { outline: none; box-shadow: var(--glow); }
+.user-menu-name { font-weight: 600; font-size: 0.9rem; }
+.user-menu-panel {
+  /* Starts right under the pill, covering the neck too, so the mouse never crosses dead space on the way down. */
+  position: absolute; top: var(--pill-h); left: 0; right: 0; height: calc(var(--drop-gap) + var(--drop-h)); padding-top: var(--drop-gap);
+  display: flex; align-items: center; justify-content: center;
+  opacity: 0; visibility: hidden; transform: translateY(-6px);
+  transition: opacity var(--dur-1) ease, transform var(--dur-2) var(--ease-liquid), visibility 0s linear var(--dur-2);
+}
+.user-menu.is-open .user-menu-panel {
+  opacity: 1; visibility: visible; transform: none;
+  transition: opacity var(--dur-3) ease 300ms, transform 520ms var(--ease-drawer) 260ms, visibility 0s;
+}
+.user-menu-logout {
+  display: inline-flex; align-items: center; gap: var(--s-2); min-height: 34px; padding: 0 var(--s-3);
+  border: 0; border-radius: var(--r-pill); background: transparent; color: var(--dark);
+  font: inherit; font-weight: 600; font-size: 0.85rem; white-space: nowrap; cursor: pointer;
+  transition: background var(--dur-2) var(--ease-liquid);
+}
+.user-menu-logout:hover { background: var(--highlight); }
+.user-menu-logout:focus-visible { outline: none; box-shadow: var(--glow); }
+
+/* Narrow screens: just the round badge. The canvas widens leftward, and the droplet hangs from the badge and
+   spreads left into a wider pill. */
+@media (max-width: 520px) {
+  .user-menu { --drop-w: 124px; }
+  .user-menu-name { display: none; }
+  .user-menu-trigger { width: var(--pill-h); min-width: 0; padding: 0; justify-content: center; }
+  .user-menu-blob { left: auto; width: var(--drop-w); }
+  .user-menu-blob::before { left: auto; width: var(--pill-h); }
+  .user-menu-blob::after { left: auto; right: 0; transform: none; }
+  .user-menu.is-open .user-menu-blob::after { width: var(--drop-w); }
+  .user-menu-panel { left: auto; width: var(--drop-w); }
+}
 .footer { text-align: center; color: var(--muted); font-size: 0.85rem; padding: var(--s-6) var(--s-4) var(--s-7); }
 
 /* ---------- headings ---------- */

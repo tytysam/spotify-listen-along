@@ -1,7 +1,7 @@
 import { Link, useLocation } from "react-router";
 import { useSession } from "../App";
-import { loginUrl, logout } from "../lib/api";
-import { Avatar } from "./Avatar";
+import { loginUrl } from "../lib/api";
+import { UserMenu } from "./UserMenu";
 
 export function Header() {
   const { user } = useSession();
@@ -17,23 +17,7 @@ export function Header() {
             Log in with Spotify
           </a>
         )}
-        {user && (
-          <>
-            <span className="header-user">
-              <Avatar user={user} size={30} />
-              <span className="header-name">{user.name}</span>
-            </span>
-            <button
-              className="btn btn-ghost btn-sm"
-              onClick={async () => {
-                await logout().catch(() => {});
-                location.assign("/");
-              }}
-            >
-              Log out
-            </button>
-          </>
-        )}
+        {user && <UserMenu user={user} />}
       </div>
     </header>
   );
