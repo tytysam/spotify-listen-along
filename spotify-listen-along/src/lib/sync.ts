@@ -15,7 +15,7 @@ export const ELSEWHERE_GRACE_MS = 5_000;
 export const COOLDOWN_MS = 3_000;
 /** Don't correct in the last stretch of a track; the room is about to advance. */
 export const END_GUARD_MS = 1_500;
-/** Phase 0 measured ~700ms between "play at X" and audio actually at X. */
+/** Previously measured ~700ms between "play at X" and audio actually at X. */
 export const INITIAL_START_LATENCY_MS = 700;
 const MAX_START_LATENCY_MS = 2_500;
 

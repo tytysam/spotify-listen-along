@@ -31,17 +31,23 @@ export function Home() {
   );
 }
 
+/** The last list we fetched, so coming back from a room renders it at once (and the page transition has it to fade in). */
+let cachedRooms: RoomSummary[] | null = null;
+
 function Rooms() {
   const navigate = useNavigate();
-  const [rooms, setRooms] = useState<RoomSummary[] | null>(null);
+  const [rooms, setRooms] = useState<RoomSummary[] | null>(cachedRooms);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     listRooms()
-      .then(setRooms)
-      .catch(() => setRooms([]));
+      .then((list) => {
+        cachedRooms = list;
+        setRooms(list);
+      })
+      .catch(() => setRooms((current) => current ?? []));
   }, []);
 
   const onCreate = async (e: FormEvent) => {
@@ -51,7 +57,7 @@ function Rooms() {
     setError(null);
     try {
       const room = await createRoom(name.trim());
-      navigate(`/r/${room.slug}`);
+      navigate(`/r/${room.slug}`, { state: { room }, viewTransition: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       setBusy(false);
@@ -76,7 +82,7 @@ function Rooms() {
         <ul className="room-list">
           {rooms.map((r) => (
             <li key={r.slug}>
-              <Link to={`/r/${r.slug}`} className="room-link">
+              <Link to={`/r/${r.slug}`} state={{ room: r }} viewTransition className="room-link">
                 <span className="room-name">{r.name}</span>
                 <span className="muted small">/r/{r.slug}</span>
               </Link>

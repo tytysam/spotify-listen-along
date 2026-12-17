@@ -14,7 +14,6 @@ const SESSION_COOKIE = "la_session";
 const OAUTH_COOKIE = "la_oauth";
 const SESSION_TTL_S = 30 * 24 * 3600;
 
-// Everything v2 will need, so nobody has to re-consent in later phases.
 const SCOPES = [
   "streaming",
   "user-read-email",

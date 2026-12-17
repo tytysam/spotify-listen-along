@@ -212,7 +212,7 @@ export async function playOnDevice(deviceId: string, uri: string, positionMs: nu
   });
 }
 
-/** Make `deviceId` the account's active player without starting playback (what the Phase 0 spike did before playing). */
+/** Make `deviceId` the account's active player without starting playback. */
 export async function transferPlayback(deviceId: string): Promise<void> {
   await sp("/me/player", { method: "PUT", body: JSON.stringify({ device_ids: [deviceId], play: false }) });
 }

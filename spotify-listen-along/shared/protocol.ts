@@ -1,6 +1,4 @@
 // WebSocket protocol between the client and a RoomDO. JSON messages with a `type` field.
-// Phase 3 added chat, reactions, skip votes and owner controls; Phase 4 adds history and Auto-DJ (see DESIGN.md).
-
 import { REACTION_EMOJI, type ChatMessage, type SeedInfo, type NowPlaying, type QueueItem, type Reaction, type ReactionEmoji, type RoomSettings, type SkipState, type Track, type UserSummary } from "./types";
 
 export type ClientMsg =

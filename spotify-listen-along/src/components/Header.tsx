@@ -1,13 +1,14 @@
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { useSession } from "../App";
-import { loginUrl, logout } from "../lib/api";
-import { Avatar } from "./Avatar";
+import { loginUrl } from "../lib/api";
+import { UserMenu } from "./UserMenu";
 
 export function Header() {
   const { user } = useSession();
+  const { pathname } = useLocation();
   return (
     <header className="header">
-      <Link to="/" className="wordmark" aria-label="Listen Along home">
+      <Link to="/" viewTransition={pathname !== "/"} className="wordmark" aria-label="Listen Along home">
         <img src="/images/listen-along-wordmark-dark.svg" alt="Listen Along" height={48} />
       </Link>
       <div className="header-right">
@@ -16,23 +17,7 @@ export function Header() {
             Log in with Spotify
           </a>
         )}
-        {user && (
-          <>
-            <span className="header-user">
-              <Avatar user={user} size={30} />
-              <span className="header-name">{user.name}</span>
-            </span>
-            <button
-              className="btn btn-ghost btn-sm"
-              onClick={async () => {
-                await logout().catch(() => {});
-                location.assign("/");
-              }}
-            >
-              Log out
-            </button>
-          </>
-        )}
+        {user && <UserMenu user={user} />}
       </div>
     </header>
   );
